@@ -1,5 +1,5 @@
 const ConversationService = require('../services/ai/ConversationService');
-const { TYPING_INDICATOR_INTERVAL_MS } = require('../config/constants');
+const { createTypingController } = require('../utils/discord/typingUtils');
 const { handleMemoryRequest } = require('./messageHandlers/memoryRequestHandler');
 const { handleCodeRequest } = require('./messageHandlers/codeRequestHandler');
 const { handleChatRequest } = require('./messageHandlers/chatRequestHandler');
@@ -46,36 +46,37 @@ async function handleMentionMessage(message, client) {
     return;
   }
 
-  const typingInterval = setInterval(() => message.channel.sendTyping().catch(() => { }), TYPING_INDICATOR_INTERVAL_MS);
-  message.channel.sendTyping().catch(() => { });
+  const typingController = createTypingController(message.channel).start();
 
   try {
     const content = normalizeMentions(message.content, message, client);
 
     if (!content) {
+      typingController.pause();
       await message.reply('Tôi có thể giúp gì cho bạn hôm nay?');
+      typingController.stop();
       return;
     }
 
     const requestType = ConversationService.detectRequestType(content);
 
     if (requestType.type === 'image') {
-      await handleImageRequest(message, content, requestType.match);
+      await handleImageRequest(message, content, requestType.match, typingController);
       return;
     }
 
     if (requestType.type === 'memory') {
       const memoryRequest = requestType.match[2].trim() || 'toàn bộ cuộc trò chuyện';
-      await handleMemoryRequest(message, ConversationService, memoryRequest);
+      await handleMemoryRequest(message, ConversationService, memoryRequest, typingController);
       return;
     }
 
     if (requestType.type === 'code') {
-      await handleCodeRequest(message, content, ConversationService);
+      await handleCodeRequest(message, content, ConversationService, typingController);
       return;
     }
 
-    await handleChatRequest(message, content, ConversationService);
+    await handleChatRequest(message, content, ConversationService, typingController);
   } catch (error) {
     logger.error('chat', `Error processing message from ${message.author.tag}:`, error);
 
@@ -91,8 +92,9 @@ async function handleMentionMessage(message, client) {
     }
 
     await message.reply(`${emojis.error} ${errorMessage}`).catch(() => { });
+    typingController.stop();
   } finally {
-    clearInterval(typingInterval);
+    typingController.stop();
   }
 }
 

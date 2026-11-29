@@ -1,108 +1,149 @@
 const AICore = require('./AICore');
 const Validators = require('../../utils/text/validators');
 const { DISCORD_MESSAGE_MAX_LENGTH } = require('../../config/constants');
+const { createTypingController } = require('../../utils/discord/typingUtils');
 
 function splitByLength(text, maxLength) {
-    const chunks = [];
-    let start = 0;
+  const chunks = [];
+  let start = 0;
 
-    while (start < text.length) {
-        let end = Math.min(start + maxLength, text.length);
-        if (end < text.length) {
-            while (end > start && text[end] !== ' ' && text[end] !== '\n') end--;
-            if (end === start) end = start + maxLength;
-        }
-
-        chunks.push(text.substring(start, end));
-        start = end + (text[end] === ' ' || text[end] === '\n' ? 1 : 0);
+  while (start < text.length) {
+    let end = Math.min(start + maxLength, text.length);
+    if (end < text.length) {
+      while (end > start && text[end] !== ' ' && text[end] !== '\n') end--;
+      if (end === start) end = start + maxLength;
     }
 
-    return chunks;
+    chunks.push(text.substring(start, end));
+    start = end + (text[end] === ' ' || text[end] === '\n' ? 1 : 0);
+  }
+
+  return chunks;
 }
 
 async function sendStreamingMessage(channel, messages, config = {}, replyToMessage = null) {
-    const validMessages = Validators.cleanMessages(messages);
-    if (!validMessages.length) throw new Error('No valid messages');
-    const requestConfig = { clientType: config.clientType || 'discord', ...config };
+  const validMessages = Validators.cleanMessages(messages);
+  if (!validMessages.length) throw new Error('No valid messages');
 
-    let sentMessage = null;
-    let isEditing = false;
-    let pendingAccumulated = null;
+  const { typingController: externalTypingController, ...aiConfig } = config;
+  const ownsTypingController = !externalTypingController;
+  const typingController = externalTypingController || createTypingController(channel);
+  const requestConfig = { clientType: aiConfig.clientType || 'discord', ...aiConfig };
 
-    const processDisplayQueue = async () => {
-        if (isEditing) return;
-        isEditing = true;
+  if (ownsTypingController) {
+    typingController.start();
+  }
 
-        while (pendingAccumulated !== null) {
-            const currentAccum = pendingAccumulated;
-            pendingAccumulated = null;
+  let sentMessage = null;
+  let displayPromise = null;
+  let pendingAccumulated = null;
+  let streamFinished = false;
 
-            const textToUpdate = currentAccum.substring(0, DISCORD_MESSAGE_MAX_LENGTH);
+  const sendOrReply = (text) => (
+    replyToMessage ? replyToMessage.reply(text) : channel.send(text)
+  );
 
-            try {
-                if (!sentMessage) {
-                    sentMessage = replyToMessage
-                        ? await replyToMessage.reply(textToUpdate)
-                        : await channel.send(textToUpdate);
-                } else if (currentAccum.length <= DISCORD_MESSAGE_MAX_LENGTH) {
-                    await sentMessage.edit(textToUpdate);
-                }
-            } catch (e) {
-                if (e.code === 10008) sentMessage = null;
-            }
+  const runDisplayQueue = async () => {
+    while (pendingAccumulated !== null) {
+      const currentAccum = pendingAccumulated;
+      pendingAccumulated = null;
+
+      const textToUpdate = currentAccum.substring(0, DISCORD_MESSAGE_MAX_LENGTH);
+      if (!textToUpdate.trim()) {
+        continue;
+      }
+
+      if (!sentMessage) {
+        try {
+          sentMessage = await sendOrReply(textToUpdate);
+          // Keep typing indicator active while stream and .edit() are still running
+          if (!streamFinished) {
+            typingController.refresh();
+          }
+        } catch {
+          // Will retry on next streamed update or final send
         }
+        continue;
+      }
 
-        isEditing = false;
-    };
+      if (currentAccum.length <= DISCORD_MESSAGE_MAX_LENGTH) {
+        try {
+          await sentMessage.edit(textToUpdate);
+        } catch (e) {
+          if (e.code === 10008) sentMessage = null;
+        }
+      }
+    }
+  };
 
-    const typingInterval = setInterval(() => channel.sendTyping().catch(() => { }), 5000);
+  const enqueueDisplayUpdate = (accumulated) => {
+    pendingAccumulated = accumulated;
+    if (!displayPromise) {
+      displayPromise = runDisplayQueue().finally(() => {
+        displayPromise = null;
+      });
+    }
+  };
+
+  try {
+    let fullContent = '';
 
     try {
-        let fullContent = '';
-
-        try {
-            const result = await AICore.processChatStream(validMessages, requestConfig,
-                async (_chunk, accumulated) => {
-                    pendingAccumulated = accumulated;
-                    processDisplayQueue();
-                }
-            );
-            fullContent = result.content;
-        } catch (error) {
-            throw AICore.normalizeApiError(error);
+      const result = await AICore.processChatStream(
+        validMessages,
+        requestConfig,
+        async (_chunk, accumulated) => {
+          enqueueDisplayUpdate(accumulated);
         }
-
-        if (!fullContent || fullContent.trim().length === 0) {
-            throw new Error('AI returned empty content');
-        }
-
-        while (isEditing) {
-            await new Promise((resolve) => setImmediate(resolve));
-        }
-
-        const sendOrReply = (text) => replyToMessage ? replyToMessage.reply(text) : channel.send(text);
-
-        if (fullContent.length <= DISCORD_MESSAGE_MAX_LENGTH) {
-            if (sentMessage && sentMessage.content !== fullContent) {
-                await sentMessage.edit(fullContent);
-            } else if (!sentMessage) {
-                sentMessage = await sendOrReply(fullContent);
-            }
-        } else {
-            const first = fullContent.substring(0, DISCORD_MESSAGE_MAX_LENGTH);
-            if (sentMessage) await sentMessage.edit(first);
-            else await sendOrReply(first);
-
-            for (const chunk of splitByLength(fullContent.substring(DISCORD_MESSAGE_MAX_LENGTH), DISCORD_MESSAGE_MAX_LENGTH)) {
-                await channel.send(chunk);
-            }
-        }
-
-        return fullContent;
-    } finally {
-        clearInterval(typingInterval);
+      );
+      fullContent = result.content;
+    } catch (error) {
+      throw AICore.normalizeApiError(error);
     }
+
+    if (!fullContent || fullContent.trim().length === 0) {
+      throw new Error('AI returned empty content');
+    }
+
+    streamFinished = true;
+
+    // Drain any in-flight initial send or edit before finalizing
+    pendingAccumulated = null;
+    if (displayPromise) {
+      await displayPromise;
+    }
+
+    if (fullContent.length <= DISCORD_MESSAGE_MAX_LENGTH) {
+      if (sentMessage) {
+        if (sentMessage.content !== fullContent) {
+          await sentMessage.edit(fullContent);
+        }
+      } else {
+        sentMessage = await sendOrReply(fullContent);
+      }
+    } else {
+      const first = fullContent.substring(0, DISCORD_MESSAGE_MAX_LENGTH);
+      if (sentMessage) {
+        if (sentMessage.content !== first) {
+          await sentMessage.edit(first);
+        }
+      } else {
+        sentMessage = await sendOrReply(first);
+      }
+
+      for (const chunk of splitByLength(fullContent.substring(DISCORD_MESSAGE_MAX_LENGTH), DISCORD_MESSAGE_MAX_LENGTH)) {
+        await channel.send(chunk);
+      }
+    }
+
+    // Stream and final edit/sends are completely finished -> stop typing immediately
+    typingController.stop();
+    return fullContent;
+  } finally {
+    if (ownsTypingController) {
+      typingController.stop();
+    }
+  }
 }
 
-module.exports = { sendStreamingMessage };
-
+module.exports = { sendStreamingMessage, splitByLength };

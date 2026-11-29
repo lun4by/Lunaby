@@ -49,12 +49,13 @@ function splitMessageIntoChunks(text, maxLength = DISCORD_MESSAGE_MAX_LENGTH) {
   return chunks;
 }
 
-async function handleMemoryRequest(message, ConversationService, memoryRequest) {
+async function handleMemoryRequest(message, ConversationService, memoryRequest, typingController = null) {
   try {
     const conversationId = ConversationService.extractUserId(message);
 
     const memoryAnalysis = await ConversationService.getMemoryAnalysis(conversationId, memoryRequest);
 
+    typingController?.pause();
     if (memoryAnalysis.length > DISCORD_MESSAGE_MAX_LENGTH) {
       const chunks = splitMessageIntoChunks(memoryAnalysis);
       for (const chunk of chunks) {
@@ -63,8 +64,10 @@ async function handleMemoryRequest(message, ConversationService, memoryRequest) 
     } else {
       await message.reply(memoryAnalysis);
     }
+    typingController?.stop();
 
   } catch (error) {
+    typingController?.stop();
     logger.error('memory', 'Error handling memory request:', error);
     await message.reply('Xin lỗi, mình gặp lỗi khi truy cập trí nhớ của cuộc trò chuyện.').catch(() => { });
   }

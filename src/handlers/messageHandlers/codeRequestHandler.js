@@ -24,7 +24,7 @@ function formatCodeResponse(text) {
   return `\`\`\`${language}\n${text}\n\`\`\``;
 }
 
-async function handleCodeRequest(message, content, ConversationService) {
+async function handleCodeRequest(message, content, ConversationService, typingController = null) {
   try {
     const promptContent = content.replace(/<@!?\d+>/g, '').trim();
     const conversationId = ConversationService.extractUserId(message);
@@ -32,6 +32,7 @@ async function handleCodeRequest(message, content, ConversationService) {
 
     const quotaCheck = await QuotaService.canUseMessages(globalUserId, 1);
     if (!quotaCheck.allowed) {
+      typingController?.stop();
       if (message.t) {
         return message.reply(message.t('system.quota_exceeded', { limit: quotaCheck.limit })).catch(() => { });
       }
@@ -61,7 +62,7 @@ async function handleCodeRequest(message, content, ConversationService) {
       throw new Error('No valid messages for code request');
     }
 
-    const response = await sendStreamingMessage(message.channel, validMessages);
+    const response = await sendStreamingMessage(message.channel, validMessages, { typingController });
     await conversationManager.addMessage(conversationId, 'assistant', response);
     await MemoryService.extractMemoryFromConversation(conversationId, promptContent, response);
     await MemoryService.updateInteractionStats(conversationId);
@@ -78,6 +79,7 @@ async function handleCodeRequest(message, content, ConversationService) {
         formattedResponse = formatCodeResponse(formattedResponse);
       }
 
+      typingController?.pause();
       if (formattedResponse.length > 2000) {
         const chunks = splitMessageIntoChunks(formattedResponse);
         for (const chunk of chunks) {
@@ -86,9 +88,11 @@ async function handleCodeRequest(message, content, ConversationService) {
       } else {
         await message.reply(formattedResponse);
       }
+      typingController?.stop();
 
       await QuotaService.recordMessageUsage(globalUserId, 1);
     } catch (fallbackError) {
+      typingController?.stop();
       ErrorHandler.logError('CODE', 'Both streaming and fallback failed', fallbackError);
       const userMessage = ErrorHandler.getUserFriendlyMessage(fallbackError, 'tạo mã');
       await message.reply(userMessage).catch(() => {

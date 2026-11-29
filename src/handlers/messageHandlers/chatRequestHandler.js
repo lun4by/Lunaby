@@ -9,7 +9,7 @@ const ErrorHandler = require('../../utils/core/ErrorHandler');
 const QuotaService = require('../../services/user/QuotaService');
 const MemoryService = require('../../services/ai/MemoryService');
 
-async function handleChatRequest(message, content, ConversationService) {
+async function handleChatRequest(message, content, ConversationService, typingController = null) {
   const conversationId = ConversationService.extractUserId(message);
   const globalUserId = message.author.id;
 
@@ -17,6 +17,7 @@ async function handleChatRequest(message, content, ConversationService) {
 
     const quotaCheck = await QuotaService.canUseMessages(globalUserId, 1);
     if (!quotaCheck.allowed) {
+      typingController?.stop();
       if (message.t) {
         return message.reply(message.t('system.quota_exceeded', { limit: quotaCheck.limit })).catch(() => { });
       }
@@ -43,7 +44,12 @@ async function handleChatRequest(message, content, ConversationService) {
     }
 
     const replyTarget = message.guild ? message : null;
-    const response = await sendStreamingMessage(message.channel, validMessages, {}, replyTarget);
+    const response = await sendStreamingMessage(
+      message.channel,
+      validMessages,
+      { typingController },
+      replyTarget
+    );
 
     await conversationManager.addMessage(conversationId, 'assistant', response);
     await MemoryService.extractMemoryFromConversation(conversationId, content, response);
@@ -59,10 +65,12 @@ async function handleChatRequest(message, content, ConversationService) {
       if (!response) {
         logger.error('chat', 'ConversationService returned null/undefined');
         const errStr = message.t ? message.t('system.error_occurred') : 'Xin lỗi, tôi không thể xử lý tin nhắn của bạn lúc này.';
+        typingController?.stop();
         await message.reply(errStr).catch(() => { });
         return;
       }
 
+      typingController?.pause();
       if (response.length > 2000) {
         const chunks = splitMessageIntoChunks(response);
         for (const chunk of chunks) {
@@ -71,9 +79,11 @@ async function handleChatRequest(message, content, ConversationService) {
       } else {
         await message.reply(response);
       }
+      typingController?.stop();
 
       await QuotaService.recordMessageUsage(globalUserId, 1);
     } catch (fallbackError) {
+      typingController?.stop();
       ErrorHandler.logError('CHAT', 'Both streaming and fallback failed', fallbackError);
       const userMessage = ErrorHandler.getUserFriendlyMessage(fallbackError, 'xử lý tin nhắn');
       await message.reply(userMessage).catch(() => {
