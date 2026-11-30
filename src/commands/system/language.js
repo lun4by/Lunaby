@@ -84,6 +84,25 @@ module.exports = {
         }
 
         let currentLang = await getGuildLocale(interaction.guildId, defaultLang);
+        const requestedLang = interaction.options.getString('lang')?.toLowerCase();
+
+        if (requestedLang && supportedLangs.includes(requestedLang)) {
+            if (requestedLang === currentLang) {
+                return interaction.reply({
+                    content: tByLang(requestedLang, 'commands.language.notice.already_using', {
+                        langDisplay: getLanguageDisplay(requestedLang, requestedLang),
+                    }),
+                    flags: MessageFlags.Ephemeral,
+                });
+            }
+
+            const previousLang = currentLang;
+            await updateGuildSettingsAndInvalidate(interaction.guildId, { language: requestedLang });
+            return interaction.reply({
+                content: buildLanguageChangedText(requestedLang, previousLang, interaction.guild?.name),
+                embeds: [buildLanguageEmbed(requestedLang, true)],
+            });
+        }
 
         await interaction.reply({
             embeds: [buildLanguageEmbed(currentLang)],
@@ -122,7 +141,7 @@ module.exports = {
             currentLang = selectedLang;
 
             await i.update({
-                embeds: [buildLanguageEmbed(selectedLang)],
+                embeds: [buildLanguageEmbed(selectedLang, true)],
                 components: [buildLanguageRow(selectedLang)],
             });
 

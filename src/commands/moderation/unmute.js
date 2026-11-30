@@ -1,14 +1,14 @@
-const {SlashCommandBuilder, PermissionFlagsBits, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const ConversationService = require('../../services/ai/ConversationService.js');
 const { logModAction } = require('../../utils/moderation/modUtils.js');
-const MariaModDB = require('../../services/database/MariaModDB.js');
 const logger = require('../../utils/core/logger.js');
 const emojis = require('../../config/emojis.js');
 const { sendModLog, createModActionEmbed } = require('../../utils/moderation/modLogUtils.js');
 const prompts = require('../../config/prompts.js');
 const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
-
+const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand.js');
 const { createEmbed } = require('../../utils/discord/builderFactory');
+
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('unmute')
@@ -22,7 +22,7 @@ module.exports = {
                 .setDescription('Lý do unmute')
                 .setRequired(false))
         .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
-    prefix: { name: 'unmute', aliases: ['bỏ cấm'], description: 'Bỏ cấm người dùng' },
+    prefix: { name: 'unmute', aliases: ['untimeout'], description: 'Bỏ mute (timeout) người dùng' },
     cooldown: 5,
 
     async execute(interaction) {
@@ -34,14 +34,16 @@ module.exports = {
         }
 
         const targetUser = interaction.options.getUser('user');
-        const targetMember = interaction.options.getMember('user');
         const reason = interaction.options.getString('reason') || interaction.t('commands.moderation_common.no_reason');
 
         if (!targetUser) {
-            const PrefixDB = require('../../services/database/PrefixDB');
-            const prefix = await PrefixDB.resolvePrefix(interaction.user?.id, interaction.guild?.id);
+            const prefix = await resolveHybridPrefix(interaction);
             return (interaction.message || interaction).reply({ content: interaction.t('commands.unmute.usage', { prefix }) });
         }
+
+        const targetMember = interaction.options.getMember('user')
+            || interaction.guild?.members?.cache?.get(targetUser.id)
+            || await interaction.guild?.members?.fetch(targetUser.id).catch(() => null);
 
         if (!targetMember) {
             return interaction.reply({
@@ -50,7 +52,13 @@ module.exports = {
             });
         }
 
-        if (!targetMember.moderatable) {
+        const callerHighest = interaction.member?.roles?.highest?.position;
+        const targetHighest = targetMember.roles?.highest?.position;
+        const isHigherOrEqual = typeof callerHighest === 'number' && typeof targetHighest === 'number'
+            && targetHighest >= callerHighest
+            && interaction.user.id !== interaction.guild?.ownerId;
+
+        if (!targetMember.moderatable || isHigherOrEqual) {
             return interaction.reply({
                 content: `${emojis.error} ${interaction.t('commands.moderation_common.cant_action_higher_role')}`,
                 flags: MessageFlags.Ephemeral
@@ -111,15 +119,13 @@ module.exports = {
                     .setTimestamp();
 
                 await targetUser.send({ embeds: [dmEmbed] });
-            } catch (error) {
-                logger.error('moderation', `Failed to send DM to ${targetUser.tag}`);
+            } catch (_) {
+                logger.debug('moderation', `Failed to send DM to ${targetUser.tag}`);
             }
-
         } catch (error) {
             logger.error('moderation', 'Error unmuting member:', error);
             await interaction.editReply({
                 content: `${emojis.error} ${interaction.t('commands.unmute.error_unmute', { error: error.message })}`,
-                flags: MessageFlags.Ephemeral
             });
         }
     },

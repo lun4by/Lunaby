@@ -12,9 +12,9 @@ const {
 
 const DEFAULT_LOCALE = 'vi';
 
-function bindTranslator(target, locale) {
+function bindTranslator(target, locale = DEFAULT_LOCALE) {
   target.t = (key, options) => i18nManager.t(key, locale, options);
-  return target.t;
+  return locale;
 }
 
 async function resolveCommandLocale(target, guildId, fallbackLocale = DEFAULT_LOCALE) {

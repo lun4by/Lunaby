@@ -19,15 +19,16 @@ module.exports = {
     cooldown: 5,
 
     async execute(interaction) {
+        if (!interaction.guild) return;
+
         const subCommand = interaction.options.getSubcommand();
 
         if (subCommand === 'toggle') {
             return handleVoiceToggle(interaction);
-        } else {
-            const prefix = await resolveHybridPrefix(interaction);
-            const reply = interaction.reply ? interaction.reply.bind(interaction) : interaction.message.reply.bind(interaction.message);
-            return reply({ content: `${emojis.error} ${interaction.t('commands.voicewelcome.usage', { prefix })}` });
         }
+
+        const prefix = await resolveHybridPrefix(interaction);
+        return interaction.reply({ content: `${emojis.error} ${interaction.t('commands.voicewelcome.usage', { prefix })}` });
     },
 };
 

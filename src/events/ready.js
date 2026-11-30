@@ -1,4 +1,4 @@
-const { ActivityType } = require('discord.js');
+const { ActivityType, Events } = require('discord.js');
 const mongoClient = require('../services/database/mongoClient.js');
 const mariaClient = require('../services/database/mariaClient.js');
 const MariaBlacklistDB = require('../services/database/MariaBlacklistDB.js');
@@ -124,7 +124,7 @@ async function initializeReadyState(client, loadCommands) {
 }
 
 async function startbot(client, loadCommands) {
-  client.once('clientReady', async () => {
+  client.once(Events.ClientReady, async () => {
     console.log(`
     ██╗     ██╗   ██╗███╗   ██╗ █████╗ ██████╗ ██╗   ██╗
     ██║     ██║   ██║████╗  ██║██╔══██╗██╔══██╗╚██╗ ██╔╝

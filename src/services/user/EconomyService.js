@@ -57,10 +57,6 @@ class EconomyService {
     return MariaModDB.playCoinflip(userId, bet, choice);
   }
 
-  async playBlackjack(userId, bet) {
-    return MariaModDB.playBlackjack(userId, bet);
-  }
-
   async beginBlackjack(userId, bet) {
     return MariaModDB.beginBlackjackBet(userId, bet);
   }

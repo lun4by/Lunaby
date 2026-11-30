@@ -1,13 +1,13 @@
-const {SlashCommandBuilder, PermissionFlagsBits, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const MariaModDB = require('../../services/database/MariaModDB');
-const ErrorHandler = require('../../utils/core/ErrorHandler');
 const ConversationService = require('../../services/ai/ConversationService.js');
+const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand.js');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis.js');
 const prompts = require('../../config/prompts.js');
 const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
-
 const { createEmbed } = require('../../utils/discord/builderFactory');
+
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('clearwarnings')
@@ -42,8 +42,7 @@ module.exports = {
         const reason = interaction.options.getString('reason') || interaction.t('commands.moderation_common.no_reason');
 
         if (!targetUser || !type) {
-            const PrefixDB = require('../../services/database/PrefixDB');
-            const prefix = await PrefixDB.resolvePrefix(interaction.user?.id, interaction.guild?.id);
+            const prefix = await resolveHybridPrefix(interaction);
             return (interaction.message || interaction).reply({ content: interaction.t('commands.clearwarnings.usage', { prefix }) });
         }
 

@@ -4,11 +4,34 @@ const logger = require('../../utils/core/logger.js');
 const { handlePermissionError, sendEmbedWithFallback, isMissingPermissionError } = require('../../utils/discord/permissionUtils');
 
 const { createContainer } = require('../../utils/discord/builderFactory');
+const CONSENT_CACHE_TTL_MS = 10 * 60 * 1000;
+
 class ConsentService {
+  constructor() {
+    this.consentCache = new Map();
+  }
+
+  clearCache(userId = null) {
+    if (userId) {
+      this.consentCache.delete(userId);
+    } else {
+      this.consentCache.clear();
+    }
+  }
+
   async hasUserConsented(userId) {
+    const cached = this.consentCache.get(userId);
+    if (cached && Date.now() - cached.ts < CONSENT_CACHE_TTL_MS) {
+      return cached.consented;
+    }
+
     try {
       const rows = await mariaClient.query('SELECT consented FROM user_consents WHERE user_id = ? LIMIT 1', [userId]);
-      return rows.length > 0 ? Boolean(rows[0].consented) : false;
+      const consented = rows.length > 0 ? Boolean(rows[0].consented) : false;
+      if (consented) {
+        this.consentCache.set(userId, { consented: true, ts: Date.now() });
+      }
+      return consented;
     } catch (error) {
       logger.error('consent', `Error while checking consent for user ${userId}:`, error);
       return false;
@@ -151,6 +174,11 @@ class ConsentService {
         consented = VALUES(consented),
         version = VALUES(version)
       `, [userId, consented]);
+      if (consented) {
+        this.consentCache.set(userId, { consented: true, ts: Date.now() });
+      } else {
+        this.consentCache.delete(userId);
+      }
     } catch (error) {
       logger.error('consent', `Error while updating consent for user ${userId}:`, error);
       throw error;

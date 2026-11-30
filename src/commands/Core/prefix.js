@@ -87,9 +87,9 @@ async function handleSet(interaction) {
         });
     }
 
-    const newPrefix = interaction.options.getString('prefix');
+    const newPrefix = interaction.options.getString('prefix')?.trim();
 
-    if (newPrefix.length > 10) {
+    if (!newPrefix || newPrefix.length > 10) {
         return await interaction.reply({
             content: interaction.t('commands.prefix.max_length'),
             flags: MessageFlags.Ephemeral
@@ -105,9 +105,9 @@ async function handleSet(interaction) {
 }
 
 async function handleUser(interaction) {
-    const newPrefix = interaction.options.getString('prefix');
+    const newPrefix = interaction.options.getString('prefix')?.trim();
 
-    if (newPrefix.length > 10) {
+    if (!newPrefix || newPrefix.length > 10) {
         return await interaction.reply({
             content: interaction.t('commands.prefix.max_length'),
             flags: MessageFlags.Ephemeral

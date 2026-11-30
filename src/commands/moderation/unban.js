@@ -1,7 +1,8 @@
-const {SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const ConversationService = require('../../services/ai/ConversationService.js');
 const { logModAction } = require('../../utils/moderation/modUtils.js');
 const { sendModLog, createModActionEmbed } = require('../../utils/moderation/modLogUtils.js');
+const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand.js');
 const logger = require('../../utils/core/logger.js');
 const emojis = require('../../config/emojis.js');
 const prompts = require('../../config/prompts.js');
@@ -18,7 +19,7 @@ module.exports = {
             option.setName('reason').setDescription('Lý do unban').setRequired(false),
         )
         .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers),
-    prefix: { name: 'unban', aliases: ['bỏ cấm'], description: 'Bỏ cấm người dùng' },
+    prefix: { name: 'unban', aliases: ['pardon'], description: 'Bỏ cấm người dùng' },
     cooldown: 5,
 
     async execute(interaction) {
@@ -29,16 +30,15 @@ module.exports = {
             });
         }
 
-        const userId = interaction.options.getString('userid');
+        const userId = interaction.options.getString('userid')?.trim();
         const reason = interaction.options.getString('reason') || interaction.t('commands.moderation_common.no_reason');
 
         if (!userId) {
-            const PrefixDB = require('../../services/database/PrefixDB');
-            const prefix = await PrefixDB.resolvePrefix(interaction.user?.id, interaction.guild?.id);
+            const prefix = await resolveHybridPrefix(interaction);
             return (interaction.message || interaction).reply({ content: interaction.t('commands.unban.usage', { prefix }) });
         }
 
-        if (!/^\d{17,19}$/.test(userId)) {
+        if (!/^\d{17,20}$/.test(userId)) {
             return interaction.reply({
                 content: `${emojis.error} ${interaction.t('commands.unban.invalid_id')}`,
                 flags: MessageFlags.Ephemeral,
@@ -54,7 +54,6 @@ module.exports = {
             if (!bannedUser) {
                 return interaction.editReply({
                     content: `${emojis.error} ${interaction.t('commands.unban.not_banned')}`,
-                    flags: MessageFlags.Ephemeral,
                 });
             }
 
@@ -99,7 +98,6 @@ module.exports = {
             logger.error('moderation', 'Error unbanning user:', error);
             await interaction.editReply({
                 content: `${emojis.error} ${interaction.t('commands.unban.error_unban', { error: error.message })}`,
-                flags: MessageFlags.Ephemeral,
             });
         }
     },

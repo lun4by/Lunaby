@@ -18,13 +18,13 @@ module.exports = {
                 .setDescription('Quyền mới')
                 .setRequired(true);
 
-            Object.entries(USER_ROLES).forEach(([key, value]) => {
+            Object.values(USER_ROLES).forEach((value) => {
                 opt.addChoices({ name: value, value: value });
             });
             return opt;
         }),
 
-    prefix: { name: 'giveadmin', aliases: ['giverole'], description: 'Thay đổi quyền người dùng' },
+    prefix: { name: 'giveadmin', aliases: ['giverole'], description: 'Thay đổi quyền người dùng', adminOnly: true },
     cooldown: 5,
 
     async execute(interaction) {

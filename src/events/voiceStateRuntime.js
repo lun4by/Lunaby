@@ -30,6 +30,12 @@ function canSendVoiceGreeting(memberId, channelId, eventType) {
     return false;
   }
 
+  if (voiceGreetingDebounce.size > 500) {
+    for (const [k, ts] of voiceGreetingDebounce) {
+      if (now - ts >= voiceGreetingDebounceMs) voiceGreetingDebounce.delete(k);
+    }
+  }
+
   voiceGreetingDebounce.set(key, now);
   return true;
 }
@@ -120,7 +126,7 @@ async function cleanupZombieChannels(client) {
   }
 }
 
-async function sendVoiceGreeting(eventType, member, voiceChannel) {
+async function sendVoiceGreeting(eventType, member, voiceChannel, locale = 'vi') {
   if (!voiceChannel) {
     return;
   }
@@ -149,8 +155,9 @@ async function sendVoiceGreeting(eventType, member, voiceChannel) {
     .replace('${memberName}', memberName)
     .replace('${channelName}', channelName);
 
+  const languageName = i18nManager.t('system.lang_name', locale) || (locale === 'en' ? 'English' : 'Vietnamese');
   const messages = [
-    { role: 'system', content: prompts.system.main.replace(/\$\{language\}/g, 'Vietnamese') },
+    { role: 'system', content: prompts.system.main.replace(/\$\{language\}/g, languageName) },
     { role: 'user', content: prompt },
   ];
 
@@ -238,7 +245,13 @@ async function handleVoiceMasterJoin(newState, member, locale = 'vi') {
       }
     }
 
-    userVoiceCooldowns.set(member.id, Date.now());
+    const currentTs = Date.now();
+    if (userVoiceCooldowns.size > 500) {
+      for (const [uid, ts] of userVoiceCooldowns) {
+        if (currentTs - ts >= lvoiceCooldownMs) userVoiceCooldowns.delete(uid);
+      }
+    }
+    userVoiceCooldowns.set(member.id, currentTs);
     await createTempVoiceChannel(newState, member, creatorConfig);
   })();
 
@@ -312,18 +325,18 @@ async function processVoiceStateUpdate(oldState, newState) {
   const shouldGreetNew = canSendGreetingToChannel(guild, newChannel, newChannelWasTemp);
 
   if (shouldGreetOld && shouldGreetNew) {
-    await sendVoiceGreeting('leave', member, oldChannel);
-    await sendVoiceGreeting('join', member, newChannel);
+    await sendVoiceGreeting('leave', member, oldChannel, locale);
+    await sendVoiceGreeting('join', member, newChannel, locale);
     return;
   }
 
   if (!oldChannel && shouldGreetNew) {
-    await sendVoiceGreeting('join', member, newChannel);
+    await sendVoiceGreeting('join', member, newChannel, locale);
     return;
   }
 
   if (shouldGreetOld && !newChannel) {
-    await sendVoiceGreeting('leave', member, oldChannel);
+    await sendVoiceGreeting('leave', member, oldChannel, locale);
   }
 }
 

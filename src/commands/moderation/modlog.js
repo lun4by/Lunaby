@@ -78,28 +78,26 @@ module.exports = {
                 .setFooter({ text: interaction.t('commands.moderation_common.log_footer', { guild: interaction.guild.name }) })
                 .setTimestamp();
 
+            const uniqueUserIds = [...new Set(
+                logs.flatMap((log) => [log.moderatorId, log.targetId]).filter(Boolean)
+            )];
+            const userMap = new Map();
+            await Promise.all(
+                uniqueUserIds.map(async (uid) => {
+                    const user = await interaction.client.users.fetch(uid).catch(() => null);
+                    if (user) userMap.set(uid, user.tag);
+                })
+            );
+
             for (const log of logs) {
                 const date = new Date(log.timestamp).toLocaleDateString(dateLocale);
                 const time = new Date(log.timestamp).toLocaleTimeString(dateLocale);
 
-                let moderator = interaction.t('commands.moderation_common.unknown_user');
-                let target = interaction.t('commands.moderation_common.unknown_user');
+                const moderator = userMap.get(log.moderatorId)
+                    || interaction.t('commands.modlog.unknown_id', { id: log.moderatorId });
+                const target = userMap.get(log.targetId)
+                    || interaction.t('commands.modlog.unknown_id', { id: log.targetId });
 
-                try {
-                    const modUser = await interaction.client.users.fetch(log.moderatorId);
-                    moderator = modUser.tag;
-                } catch (error) {
-                    moderator = interaction.t('commands.modlog.unknown_id', { id: log.moderatorId });
-                }
-
-                try {
-                    const targetUser = await interaction.client.users.fetch(log.targetId);
-                    target = targetUser.tag;
-                } catch (error) {
-                    target = interaction.t('commands.modlog.unknown_id', { id: log.targetId });
-                }
-
-                // Định dạng tên hành động
                 const actionName =
                     {
                         ban: `${emojis.moderation.ban} ${interaction.t('commands.modlog.action_ban')}`,
@@ -111,7 +109,6 @@ module.exports = {
                         clearwarnings: `${emojis.moderation.clearWarnings} ${interaction.t('commands.modlog.action_clearwarnings')}`,
                     }[log.action] || log.action;
 
-                // Thêm thông tin bổ sung dựa trên loại hành động
                 let additionalInfo = '';
                 if (log.action === 'mute' && log.duration) {
                     additionalInfo = interaction.t('commands.modlog.field_duration', { duration: log.duration });
@@ -131,7 +128,6 @@ module.exports = {
             logger.error('modlog', 'Error viewing moderation logs:', error);
             await interaction.editReply({
                 content: `${emojis.error} ${interaction.t('commands.modlog.error_modlog', { error: error.message })}`,
-                flags: MessageFlags.Ephemeral,
             });
         }
     },

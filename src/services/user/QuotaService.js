@@ -47,8 +47,10 @@ class QuotaService {
         return await this.initializeUserMessageData(userId);
       }
 
-      await this.checkAndResetLimits(userId);
-      messageData = await QuotaDB.getUserQuota(userId);
+      const wasReset = await this.checkAndResetLimits(userId, messageData);
+      if (wasReset) {
+        messageData = await QuotaDB.getUserQuota(userId);
+      }
       return await this.syncLegacyQuotaIfNeeded(userId, messageData);
     } catch (error) {
       logger.error('quota_service', `Error while fetching quota for ${userId}:`, error);
@@ -90,19 +92,22 @@ class QuotaService {
     return await QuotaDB.getUserQuota(userId);
   }
 
-  async checkAndResetLimits(userId) {
+  async checkAndResetLimits(userId, existingData = null) {
     try {
-      const messageData = await QuotaDB.getUserQuota(userId);
-      if (!messageData) return;
+      const messageData = existingData || await QuotaDB.getUserQuota(userId);
+      if (!messageData) return false;
 
       const now = Date.now();
       const periodStart = messageData.periodStart || messageData.createdAt;
 
       if (now - periodStart > PERIOD_MS) {
         await QuotaDB.resetCurrentUsage(userId, now);
+        return true;
       }
+      return false;
     } catch (error) {
       logger.error('quota_service', `Error while resetting quota for ${userId}:`, error);
+      return false;
     }
   }
 

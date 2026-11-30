@@ -1,11 +1,10 @@
-const {SlashCommandBuilder} = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const XPService = require('../../services/user/XPService');
 const generateRankCard = require('../../services/canvas/rankCanvas.js');
-const { ordinalize } = require('../../utils/text/string.js');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis');
-
 const { createEmbed } = require('../../utils/discord/builderFactory');
+
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('rank')
@@ -20,12 +19,26 @@ module.exports = {
   cooldown: 5,
 
   async execute(interaction) {
+    if (!interaction.guild) {
+      return interaction.reply({
+        content: `${emojis.error} ${interaction.t('commands.leave.guild_only')}`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
     await interaction.deferReply();
 
-    const targetUser = interaction.options.getUser('user') || interaction.user;
-    const member = await interaction.guild.members.fetch(targetUser.id);
-
     try {
+      const targetUser = interaction.options.getUser('user') || interaction.user;
+      const member = interaction.guild.members.cache.get(targetUser.id)
+        || await interaction.guild.members.fetch(targetUser.id).catch(() => null);
+
+      if (!member) {
+        return interaction.editReply({
+          content: `${emojis.error} ${interaction.t('commands.moderation_common.user_not_found')}`,
+        });
+      }
+
       const serverXP = await XPService.getUserXP(interaction.guild.id, targetUser.id);
 
       if (!serverXP || serverXP.xp === 0) {
@@ -36,7 +49,6 @@ module.exports = {
       }
 
       const level = serverXP.level;
-
       const maxXPThisLevel = serverXP.maxLevelXP;
       const curXPThisLevel = serverXP.currentLevelXP;
       const userRank = await XPService.getUserRank(interaction.guild.id, targetUser.id);

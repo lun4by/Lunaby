@@ -15,8 +15,8 @@ const {
 } = require('../../config/constants');
 
 const { createContainer } = require('../../utils/discord/builderFactory');
+const { formatNumber } = require('../../utils/text/string');
 const SHOP_TIMEOUT_MS = 120000;
-const ITEMS_PER_PAGE = 6;
 const SHOP_PACKAGE_GROUPS = [
   { type: 'chat', title: '**Gói Lunaby Pro**' },
   { type: 'image', title: '**Gói Lunaby Vision**' },
@@ -32,10 +32,6 @@ const SHOP_ITEMS = [
   { id: 'image_5', type: 'image', amount: 5, label: 'Vision x5', style: ButtonStyle.Secondary },
   { id: 'image_10', type: 'image', amount: 10, label: 'Vision x10', style: ButtonStyle.Secondary },
 ];
-
-function formatNumber(value) {
-  return new Intl.NumberFormat('en-US').format(value);
-}
 
 function getUsageConfig(type, interaction) {
   const proName = interaction?.t ? interaction.t('commands.shop.quota_pro') : 'Lunaby Pro';
@@ -185,10 +181,7 @@ function buildShopHeroText(stats) {
   ].join('\n');
 }
 
-function buildShopWalletAndPricingText(credits, state, interaction) {
-  const totalPages = getTotalPages();
-  const pageLabel = interaction.t('commands.shop.page');
-
+function buildShopWalletAndPricingText(credits) {
   return [
     `> - Số dư hiện tại: **${formatNumber(credits)}** credits`,
   ].join('\n');

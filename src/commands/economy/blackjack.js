@@ -12,15 +12,12 @@ const emojis = require('../../config/emojis');
 const logger = require('../../utils/core/logger');
 
 const { createEmbed } = require('../../utils/discord/builderFactory');
+const { formatNumber } = require('../../utils/text/string');
 const BLACKJACK_TIMEOUT_MS = 60000;
 const HIT_CUSTOM_ID = 'blackjack_hit';
 const STAND_CUSTOM_ID = 'blackjack_stand';
 
 const blackjackSessions = new Map();
-
-function formatNumber(value) {
-  return new Intl.NumberFormat('en-US').format(value);
-}
 
 function handScore(hand) {
   return bjUtil.cardValue(hand).points;

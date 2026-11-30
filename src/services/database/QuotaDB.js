@@ -101,7 +101,11 @@ class QuotaDB {
 
     async getAllUsers() {
         try {
-            return await mariaClient.query('SELECT * FROM user_quotas');
+            return await mariaClient.query(
+                `SELECT q.*, COALESCE(r.role, 'user') AS role
+                 FROM user_quotas q
+                 LEFT JOIN user_roles r ON q.user_id = r.user_id`
+            );
         } catch (error) {
             logger.error('quota_db', 'Error getting all users:', error);
             throw error;

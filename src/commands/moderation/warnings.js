@@ -1,10 +1,11 @@
-const {SlashCommandBuilder, PermissionFlagsBits, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const MariaModDB = require('../../services/database/MariaModDB.js');
+const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand.js');
 const logger = require('../../utils/core/logger.js');
 const emojis = require('../../config/emojis.js');
 const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
-
 const { createEmbed } = require('../../utils/discord/builderFactory');
+
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('warnings')
@@ -13,7 +14,7 @@ module.exports = {
             option.setName('user').setDescription('Thành viên cần xem cảnh cáo').setRequired(true),
         )
         .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
-    prefix: { name: 'warnings', aliases: ['w'], description: 'Xem danh sách cảnh cáo' },
+    prefix: { name: 'warnings', aliases: ['warns', 'warnlist'], description: 'Xem danh sách cảnh cáo' },
     cooldown: 5,
 
     async execute(interaction) {
@@ -27,8 +28,7 @@ module.exports = {
         const targetUser = interaction.options.getUser('user');
 
         if (!targetUser) {
-            const PrefixDB = require('../../services/database/PrefixDB');
-            const prefix = await PrefixDB.resolvePrefix(interaction.user?.id, interaction.guild?.id);
+            const prefix = await resolveHybridPrefix(interaction);
             return (interaction.message || interaction).reply({ content: interaction.t('commands.warnings.usage', { prefix }) });
         }
 
@@ -81,7 +81,6 @@ module.exports = {
             logger.error('moderation', 'Error viewing member warnings:', error);
             await interaction.editReply({
                 content: `${emojis.error} ${interaction.t('commands.warnings.error_warnings', { error: error.message })}`,
-                flags: MessageFlags.Ephemeral,
             });
         }
     },

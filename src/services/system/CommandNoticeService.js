@@ -1,8 +1,18 @@
+const { MessageFlags } = require('discord.js');
 const MariaModDB = require('../database/MariaModDB');
 const logger = require('../../utils/core/logger');
 
 const MAX_NOTICE_LINE_LENGTH = 180;
 const MAX_DISCORD_CONTENT_LENGTH = 2000;
+
+function isComponentsV2Reply(reply) {
+  if (!reply) return false;
+  if (typeof reply.flags?.has === 'function') {
+    return reply.flags.has(MessageFlags.IsComponentsV2);
+  }
+  const bitfield = Number(reply.flags?.bitfield ?? reply.flags ?? 0);
+  return (bitfield & MessageFlags.IsComponentsV2) !== 0;
+}
 
 function compactNoticeMessage(message) {
   return String(message || '')
@@ -59,7 +69,7 @@ class CommandNoticeService {
       }
 
       const reply = await target.fetchReply().catch(() => null);
-      if (!reply) {
+      if (!reply || isComponentsV2Reply(reply)) {
         return;
       }
 

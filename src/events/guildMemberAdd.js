@@ -1,5 +1,4 @@
 const { Events } = require("discord.js");
-const MariaModDB = require("../services/database/MariaModDB");
 const logger = require("../utils/core/logger");
 const { getCachedGuildSettings } = require('../utils/guild/guildLocale.js');
 

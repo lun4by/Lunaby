@@ -14,7 +14,8 @@ class XPService {
 
   addCooldown(userId) {
     this.cooldowns.set(userId, Date.now());
-    setTimeout(() => this.cooldowns.delete(userId), COOLDOWN_MS);
+    const timer = setTimeout(() => this.cooldowns.delete(userId), COOLDOWN_MS);
+    timer.unref?.();
   }
 
   calculateLevelCap(level) {
@@ -22,9 +23,8 @@ class XPService {
   }
 
   calculateTotalXPForLevel(level) {
-    let total = 0;
-    for (let i = 1; i < level; i++) total += 300 * i;
-    return total;
+    if (level <= 1) return 0;
+    return 150 * level * (level - 1);
   }
 
   calculateCurrentLevelXP(totalXP, level) {

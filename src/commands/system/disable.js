@@ -16,16 +16,8 @@ module.exports = {
 
     async execute(interaction) {
         try {
-            let channel;
-            let commandsStr = '';
-
-            if (typeof interaction.options.getChannel === 'function') {
-                channel = interaction.options.getChannel('channel') || interaction.channel;
-                commandsStr = interaction.options.getString('commands') || '';
-            } else {
-                channel = interaction.channel;
-                commandsStr = interaction.args ? interaction.args.join(',') : '';
-            }
+            const channel = interaction.options.getChannel('channel') || interaction.channel;
+            const commandsStr = (interaction.options.getString('commands') || '').toLowerCase().trim();
 
             const guildId = interaction.guildId;
             const channelId = channel.id;
@@ -36,10 +28,9 @@ module.exports = {
                 return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
             }
 
-            commandsStr = commandsStr.toLowerCase();
-            const commands = commandsStr.split(',').map(c => c.trim()).filter(c => c);
+            const commands = commandsStr.split(/[\s,]+/).map(c => c.trim()).filter(Boolean);
 
-            let validCommands = [];
+            const validCommands = [];
 
             if (commands.includes('all')) {
                 const allCommands = [...interaction.client.commands.keys()].filter(c => c !== 'disable' && c !== 'enable');

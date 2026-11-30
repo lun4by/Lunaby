@@ -1,4 +1,5 @@
-const {SlashCommandBuilder, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const MariaModDB = require('../../services/database/MariaModDB');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis');
 
@@ -17,7 +18,12 @@ module.exports = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     try {
-      const colorInput = interaction.options.getString('color');
+      const colorInput = interaction.options.getString('color')?.trim();
+      if (!colorInput) {
+        return interaction.editReply({
+          content: `${emojis.error} ${interaction.t('commands.setcolor.invalid_color')}`
+        });
+      }
 
       const hexMatch = colorInput.match(/^#?([0-9a-f]{6})$/i);
 
@@ -32,7 +38,6 @@ module.exports = {
         });
       }
 
-      const MariaModDB = require('../../services/database/MariaModDB');
       await MariaModDB.updateUserProfile(interaction.user.id, ['color'], [color]);
 
       if (color) {
@@ -44,7 +49,6 @@ module.exports = {
           content: `${emojis.success} ${interaction.t('commands.setcolor.reset_success')}`
         });
       }
-
     } catch (error) {
       logger.error('set_color', 'Error setting color:', error);
       await interaction.editReply({

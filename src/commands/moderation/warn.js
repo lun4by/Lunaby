@@ -1,12 +1,13 @@
-const {SlashCommandBuilder, PermissionFlagsBits, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const ConversationService = require('../../services/ai/ConversationService.js');
 const MariaModDB = require('../../services/database/MariaModDB.js');
+const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand.js');
 const logger = require('../../utils/core/logger.js');
 const emojis = require('../../config/emojis.js');
 const prompts = require('../../config/prompts.js');
 const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
-
 const { createEmbed } = require('../../utils/discord/builderFactory');
+
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('warn')
@@ -30,14 +31,16 @@ module.exports = {
         }
 
         const targetUser = interaction.options.getUser('user');
-        const targetMember = interaction.options.getMember('user');
         const reason = interaction.options.getString('reason');
 
         if (!targetUser || !reason) {
-            const PrefixDB = require('../../services/database/PrefixDB');
-            const prefix = await PrefixDB.resolvePrefix(interaction.user?.id, interaction.guild?.id);
+            const prefix = await resolveHybridPrefix(interaction);
             return (interaction.message || interaction).reply({ content: interaction.t('commands.warn.usage', { prefix }) });
         }
+
+        const targetMember = interaction.options.getMember('user')
+            || interaction.guild?.members?.cache?.get(targetUser.id)
+            || await interaction.guild?.members?.fetch(targetUser.id).catch(() => null);
 
         if (!targetMember) {
             return interaction.reply({
@@ -53,9 +56,13 @@ module.exports = {
             });
         }
 
+        const callerHighest = interaction.member?.roles?.highest?.position;
+        const targetHighest = targetMember.roles?.highest?.position;
         if (
-            targetMember.roles.highest.position >= interaction.member.roles.highest.position &&
-            interaction.user.id !== interaction.guild.ownerId
+            typeof callerHighest === 'number' &&
+            typeof targetHighest === 'number' &&
+            targetHighest >= callerHighest &&
+            interaction.user.id !== interaction.guild?.ownerId
         ) {
             return interaction.reply({
                 content: `${emojis.error} ${interaction.t('commands.moderation_common.cant_action_higher_role')}`,
@@ -76,7 +83,6 @@ module.exports = {
             if (!success) {
                 return interaction.editReply({
                     content: `${emojis.error} ${interaction.t('commands.warn.db_error')}`,
-                    flags: MessageFlags.Ephemeral,
                 });
             }
 

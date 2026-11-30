@@ -1,7 +1,5 @@
 const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
 
-const OWNER_ID = process.env.OWNER_ID;
-
 const WARNINGS = (t) => ({
     database: t('commands.admin.reset.warn_database'),
     users: t('commands.admin.reset.warn_users'),
@@ -16,18 +14,19 @@ module.exports = {
                 { name: 'Database (Conversations & All Data)', value: 'database' },
                 { name: 'User Profiles (XP, Level, Achievements)', value: 'users' }
             )),
-    prefix: { name: 'reset', aliases: ['r'], description: 'Reset database' },
+    prefix: { name: 'reset', aliases: ['resetdb'], description: 'Reset database', adminOnly: true },
     cooldown: 10,
 
     async execute(interaction) {
-        if (interaction.user.id !== OWNER_ID) {
+        if (interaction.user.id !== process.env.OWNER_ID?.trim()) {
             return interaction.reply({
                 content: interaction.t('commands.admin.reset.owner_only'),
                 flags: MessageFlags.Ephemeral,
             });
         }
 
-        const type = interaction.options.getString('type');
+        const rawType = interaction.options.getString('type')?.toLowerCase();
+        const type = ['database', 'users'].includes(rawType) ? rawType : 'database';
 
         const row = new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId(`reset_${type}_confirm`).setLabel(interaction.t('commands.admin.reset.confirm_btn')).setStyle(ButtonStyle.Success),

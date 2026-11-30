@@ -1,7 +1,5 @@
-const { EmbedBuilder } = require("discord.js");
 const MariaModDB = require('../../services/database/MariaModDB.js');
 const logger = require("../core/logger.js");
-
 const { createEmbed } = require('../discord/builderFactory');
 const FALLBACK_CHANNEL_NAMES = ["mod-logs", "mod-chat", "admin", "bot-logs"];
 

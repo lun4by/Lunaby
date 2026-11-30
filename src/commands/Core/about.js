@@ -19,6 +19,14 @@ module.exports = {
     cooldown: 5,
 
     async execute(interaction) {
+        let totalServers = interaction.client.guilds.cache.size;
+        if (interaction.client.shard) {
+            const counts = await interaction.client.shard.fetchClientValues('guilds.cache.size').catch(() => null);
+            if (Array.isArray(counts)) {
+                totalServers = counts.reduce((acc, count) => acc + count, 0);
+            }
+        }
+
         const embed = createLunabyEmbed()
             .setAuthor({
                 name: 'Lunaby',
@@ -28,7 +36,7 @@ module.exports = {
             .setDescription(interaction.t('commands.about.about_text'))
             .addFields(
                 { name: interaction.t('commands.about.version'), value: `\`v${packageJson.version}\``, inline: true },
-                { name: interaction.t('commands.about.servers'), value: `\`${interaction.client.guilds.cache.size}\``, inline: true },
+                { name: interaction.t('commands.about.servers'), value: `\`${totalServers}\``, inline: true },
                 { name: interaction.t('commands.about.developer'), value: '`s4ory`', inline: true },
             )
             .setFooter({ text: `Lunaby v${packageJson.version}` })

@@ -1,12 +1,9 @@
-const {SlashCommandBuilder, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const BlacklistService = require('../../services/user/BlacklistService');
 const { createLunabyEmbed } = require('../../utils/discord/embedUtils');
+const { formatNumber } = require('../../utils/text/string');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis');
-
-function formatNumber(value) {
-  return new Intl.NumberFormat('en-US').format(value);
-}
 
 async function getTotalGuilds(client) {
   if (!client.shard) {

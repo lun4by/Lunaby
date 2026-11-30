@@ -1,13 +1,14 @@
-const {SlashCommandBuilder, PermissionFlagsBits, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const ConversationService = require('../../services/ai/ConversationService.js');
 const { logModAction } = require('../../utils/moderation/modUtils.js');
 const { sendModLog, createModActionEmbed } = require('../../utils/moderation/modLogUtils.js');
-const { handlePermissionError, hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
+const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
+const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand.js');
 const logger = require('../../utils/core/logger.js');
 const emojis = require('../../config/emojis.js');
 const prompts = require('../../config/prompts.js');
-
 const { createEmbed } = require('../../utils/discord/builderFactory');
+
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('ban')
@@ -39,23 +40,33 @@ module.exports = {
         }
 
         const targetUser = interaction.options.getUser('user');
-        const targetMember = interaction.options.getMember('user');
         const reason =
             interaction.options.getString('reason') ||
             interaction.t('commands.moderation_common.no_reason');
-        const deleteMessageDays = interaction.options.getInteger('days') || 1;
+        const deleteMessageDays = interaction.options.getInteger('days') ?? 1;
 
         if (!targetUser) {
-            const PrefixDB = require('../../services/database/PrefixDB');
-            const prefix = await PrefixDB.resolvePrefix(interaction.user?.id, interaction.guild?.id);
+            const prefix = await resolveHybridPrefix(interaction);
             return (interaction.message || interaction).reply({ content: interaction.t('commands.ban.usage', { prefix }) });
         }
 
-        if (targetMember && !targetMember.bannable) {
-            return interaction.reply({
-                content: `${emojis.error} ${interaction.t('commands.moderation_common.cant_action_higher_role')}`,
-                flags: MessageFlags.Ephemeral,
-            });
+        const targetMember = interaction.options.getMember('user')
+            || interaction.guild?.members?.cache?.get(targetUser.id)
+            || await interaction.guild?.members?.fetch(targetUser.id).catch(() => null);
+
+        if (targetMember) {
+            const callerHighest = interaction.member?.roles?.highest?.position;
+            const targetHighest = targetMember.roles?.highest?.position;
+            const isHigherOrEqual = typeof callerHighest === 'number' && typeof targetHighest === 'number'
+                && targetHighest >= callerHighest
+                && interaction.user.id !== interaction.guild?.ownerId;
+
+            if (!targetMember.bannable || isHigherOrEqual) {
+                return interaction.reply({
+                    content: `${emojis.error} ${interaction.t('commands.moderation_common.cant_action_higher_role')}`,
+                    flags: MessageFlags.Ephemeral,
+                });
+            }
         }
 
         await interaction.deferReply();
@@ -66,13 +77,26 @@ module.exports = {
                 .replace('${reason}', reason);
             const aiResponsePromise = ConversationService.getOneTimeCompletion(prompt);
 
-            // Cấm người dùng
+            try {
+                const dmEmbed = createEmbed()
+                    .setColor(0xff0000)
+                    .setTitle(interaction.t('commands.ban.dm_title', { guild: interaction.guild.name }))
+                    .setDescription(interaction.t('commands.moderation_common.dm_reason', { reason }))
+                    .setFooter({
+                        text: interaction.t('commands.ban.dm_footer'),
+                    })
+                    .setTimestamp();
+
+                await targetUser.send({ embeds: [dmEmbed] });
+            } catch (_) {
+                logger.debug('moderation', `Unable to send DM to ${targetUser.tag}`);
+            }
+
             await interaction.guild.members.ban(targetUser, {
-                deleteMessageDays: deleteMessageDays,
+                deleteMessageSeconds: deleteMessageDays * 86400,
                 reason: interaction.t('commands.moderation_common.audit_log_reason', { reason, user: interaction.user.tag }),
             });
 
-            // Ghi log hành động
             await logModAction({
                 guildId: interaction.guild.id,
                 targetId: targetUser.id,
@@ -101,30 +125,10 @@ module.exports = {
             });
 
             await sendModLog(interaction.guild, logEmbed, true);
-
-            try {
-                const dmEmbed = createEmbed()
-                    .setColor(0xff0000)
-                    .setTitle(interaction.t('commands.ban.dm_title', { guild: interaction.guild.name }))
-                    .setDescription(interaction.t('commands.moderation_common.dm_reason', { reason }))
-                    .setFooter({
-                        text: interaction.t('commands.ban.dm_footer'),
-                    })
-                    .setTimestamp();
-
-                await targetUser.send({ embeds: [dmEmbed] });
-            } catch (error) {
-                logger.error('moderation',
-                    `Unable to send DM to ${targetUser.tag}`,
-                );
-            }
         } catch (error) {
-            logger.error('moderation',
-                `Error while banning ${targetUser.tag}: ${error.message}`,
-            );
+            logger.error('moderation', `Error while banning ${targetUser.tag}: ${error.message}`);
             await interaction.editReply({
                 content: `${emojis.error} ${interaction.t('commands.ban.error_ban', { error: error.message })}`,
-                flags: MessageFlags.Ephemeral,
             });
         }
     },

@@ -1,3 +1,27 @@
+const { MessageFlags } = require('discord.js');
+
+function sanitizePrefixPayload(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return payload;
+  }
+
+  const next = { ...payload };
+  delete next.ephemeral;
+
+  if (typeof next.flags === 'number') {
+    const cleanedFlags = next.flags & ~MessageFlags.Ephemeral;
+    if (cleanedFlags === 0) {
+      delete next.flags;
+    } else {
+      next.flags = cleanedFlags;
+    }
+  } else if (next.flags === MessageFlags.Ephemeral) {
+    delete next.flags;
+  }
+
+  return next;
+}
+
 class PseudoInteraction {
   constructor(message, commandName, args, command) {
     this.message = message;
@@ -21,94 +45,154 @@ class PseudoInteraction {
     this.replied = false;
     this.deferred = false;
     this._sentMessage = null;
+    this._subGroupName = null;
+    this._subCommandName = null;
 
     this._options = this._parseOptions(args, message);
+  }
+
+  _resolveSchemaContext(args) {
+    if (!this.command?.data) {
+      return { schemaOptions: [], consumedSubArgs: 0 };
+    }
+
+    try {
+      const jsonData = this.command.data.toJSON();
+      const rawOptions = jsonData.options || [];
+      const arg0 = args[0]?.toLowerCase();
+      const arg1 = args[1]?.toLowerCase();
+
+      const groupOption = rawOptions.find((option) => option.name === arg0 && option.type === 2);
+      if (groupOption) {
+        this._subGroupName = arg0;
+        const subOption = groupOption.options?.find((option) => option.name === arg1 && option.type === 1);
+        if (subOption) {
+          this._subCommandName = arg1;
+          return {
+            schemaOptions: subOption.options || [],
+            consumedSubArgs: 2,
+          };
+        }
+        return { schemaOptions: [], consumedSubArgs: 1 };
+      }
+
+      const subCommandOption = rawOptions.find((option) => option.name === arg0 && option.type === 1);
+      if (subCommandOption) {
+        this._subCommandName = arg0;
+        return {
+          schemaOptions: subCommandOption.options || [],
+          consumedSubArgs: 1,
+        };
+      }
+
+      return {
+        schemaOptions: rawOptions.filter((option) => option.type !== 1 && option.type !== 2),
+        consumedSubArgs: 0,
+      };
+    } catch (_) {
+      return { schemaOptions: [], consumedSubArgs: 0 };
+    }
   }
 
   _parseOptions(args, message) {
     const options = new Map();
 
-    const mentionedUser = message.mentions.users.first();
+    const mentionedUser = message.mentions?.users?.first?.() || null;
     if (mentionedUser) {
       options.set('user', mentionedUser);
       options.set('target', mentionedUser);
     }
 
-    const mentionedChannel = message.mentions.channels.first();
+    const mentionedChannel = message.mentions?.channels?.first?.() || null;
     if (mentionedChannel) {
       options.set('channel', mentionedChannel);
     }
 
-    const textArgs = args.filter((arg) => !/^<@!?\d+>$/.test(arg));
+    const { schemaOptions, consumedSubArgs } = this._resolveSchemaContext(args);
+    const hasChannelOption = schemaOptions.some((option) => option.type === 7);
 
-    if (this.command?.data) {
-      try {
-        const jsonData = this.command.data.toJSON();
-        const schemaOptions = (jsonData.options || []).filter((option) => option.type !== 1 && option.type !== 2);
+    const remainingArgs = args.slice(consumedSubArgs);
+    const textArgs = remainingArgs.filter((arg) => {
+      if (/^<@!?\d+>$/.test(arg)) return false;
+      if (hasChannelOption && /^<#\d+>$/.test(arg)) return false;
+      return true;
+    });
 
-        let textIndex = 0;
-        for (const option of schemaOptions) {
-          const { name, type } = option;
+    if (schemaOptions.length > 0) {
+      let textIndex = 0;
+      const nonUserChannelOptions = schemaOptions.filter((opt) => opt.type !== 6 && opt.type !== 7);
 
-          if (type === 6 || type === 7) {
-            continue;
-          }
+      for (let i = 0; i < nonUserChannelOptions.length; i++) {
+        const option = nonUserChannelOptions[i];
+        const { name, type } = option;
+        const isLastTextOption = i === nonUserChannelOptions.length - 1;
 
-          if (type === 4 || type === 10) {
-            if (textIndex < textArgs.length) {
-              const rawValue = textArgs[textIndex];
-              const parsedValue = type === 10 ? Number(rawValue) : parseInt(rawValue, 10);
+        if (type === 4 || type === 10) {
+          if (textIndex < textArgs.length) {
+            const rawValue = textArgs[textIndex];
+            const parsedValue = type === 10 ? Number(rawValue) : parseInt(rawValue, 10);
 
-              if (!Number.isNaN(parsedValue)) {
-                options.set(name, parsedValue);
-                textIndex++;
-              }
+            if (!Number.isNaN(parsedValue)) {
+              options.set(name, parsedValue);
+              textIndex++;
             }
-            continue;
           }
+          continue;
+        }
 
-          if (type === 5) {
-            if (textIndex < textArgs.length) {
-              const value = textArgs[textIndex].toLowerCase();
-              if (['true', 'yes', 'on', 'enable', 'enabled', '1'].includes(value)) {
-                options.set(name, true);
-                textIndex++;
-              } else if (['false', 'no', 'off', 'disable', 'disabled', '0'].includes(value)) {
-                options.set(name, false);
-                textIndex++;
-              }
+        if (type === 5) {
+          if (textIndex < textArgs.length) {
+            const value = textArgs[textIndex].toLowerCase();
+            if (['true', 'yes', 'on', 'enable', 'enabled', '1'].includes(value)) {
+              options.set(name, true);
+              textIndex++;
+            } else if (['false', 'no', 'off', 'disable', 'disabled', '0'].includes(value)) {
+              options.set(name, false);
+              textIndex++;
             }
-            continue;
           }
+          continue;
+        }
 
-          if (type === 3) {
-            if (option.choices?.length) {
-              if (textIndex < textArgs.length) {
-                options.set(name, textArgs[textIndex]);
-                textIndex++;
-              }
-            } else if (textIndex < textArgs.length) {
-              options.set(name, textArgs.slice(textIndex).join(' '));
-              textIndex = textArgs.length;
+        if (type === 3 && textIndex < textArgs.length) {
+          if (option.choices?.length) {
+            const candidate = textArgs[textIndex];
+            const candidateLower = candidate.toLowerCase();
+            const matchedChoice = option.choices.find(
+              (c) => String(c.value).toLowerCase() === candidateLower || String(c.name).toLowerCase() === candidateLower
+            );
+            if (matchedChoice) {
+              options.set(name, matchedChoice.value);
+              textIndex++;
+            } else if (isLastTextOption) {
+              options.set(name, candidate);
+              textIndex++;
             }
+          } else if (isLastTextOption) {
+            options.set(name, textArgs.slice(textIndex).join(' '));
+            textIndex = textArgs.length;
+          } else {
+            options.set(name, textArgs[textIndex]);
+            textIndex++;
           }
         }
-      } catch (_) {
       }
     }
 
-    if (!options.has('prompt') && !options.has('text') && textArgs.length > 0) {
-      const text = textArgs.join(' ');
+    const allTextArgs = args.filter((arg) => !/^<@!?\d+>$/.test(arg));
+
+    if (!options.has('prompt') && !options.has('text') && allTextArgs.length > 0) {
+      const text = allTextArgs.join(' ');
       options.set('prompt', text);
       options.set('text', text);
     }
 
-    if (!options.has('action') && textArgs.length > 0) {
-      options.set('action', textArgs[0]);
+    if (!options.has('action') && !schemaOptions.some((opt) => opt.name === 'action') && allTextArgs.length > 0) {
+      options.set('action', allTextArgs[0]);
     }
 
-    if (!options.has('userid') && textArgs.length > 0 && /^\d{17,19}$/.test(textArgs[0])) {
-      options.set('userid', textArgs[0]);
+    if (!options.has('userid') && allTextArgs.length > 0 && /^\d{17,20}$/.test(allTextArgs[0])) {
+      options.set('userid', allTextArgs[0]);
     }
 
     return options;
@@ -116,45 +200,19 @@ class PseudoInteraction {
 
   get options() {
     const self = this;
-    let subGroupName = null;
-    let subCommandName = null;
-
-    if (self.command?.data) {
-      try {
-        const jsonData = self.command.data.toJSON();
-        if (jsonData.options) {
-          const arg0 = self.args[0]?.toLowerCase();
-          const arg1 = self.args[1]?.toLowerCase();
-
-          const groupOption = jsonData.options.find((option) => option.name === arg0 && option.type === 2);
-          const subCommandOption = jsonData.options.find((option) => option.name === arg0 && option.type === 1);
-
-          if (groupOption) {
-            subGroupName = arg0;
-            const subOption = groupOption.options?.find((option) => option.name === arg1 && option.type === 1);
-            if (subOption) {
-              subCommandName = arg1;
-            }
-          } else if (subCommandOption) {
-            subCommandName = arg0;
-          }
-        }
-      } catch (_) {
-      }
-    }
 
     return {
-      getString(name) { return self._options.get(name) || null; },
-      getUser(name) { return self._options.get(name) || null; },
+      getString(name) { return self._options.get(name) ?? null; },
+      getUser(name) { return self._options.get(name) ?? null; },
       getBoolean(name) {
         const value = self._options.get(name);
         return typeof value === 'boolean' ? value : null;
       },
-      getChannel(name) { return self._options.get(name) || null; },
+      getChannel(name) { return self._options.get(name) ?? null; },
       getMember(name) {
         const user = self._options.get(name);
         if (user && self.guild) {
-          return self.guild.members.cache.get(user.id) || null;
+          return self.guild.members?.cache?.get(user.id) || null;
         }
 
         return null;
@@ -169,41 +227,41 @@ class PseudoInteraction {
         return Number.isNaN(parsed) ? null : parsed;
       },
       getSubcommandGroup() {
-        return subGroupName;
+        return self._subGroupName;
       },
       getSubcommand() {
-        return subCommandName;
+        return self._subCommandName;
       },
     };
   }
 
-  async deferReply(options = {}) {
+  async deferReply() {
     this.deferred = true;
-    const loadingMessage = options.fetchReply ? 'Đang xử lý...' : 'Đang xử lý...';
-    this._sentMessage = await this.message.reply(loadingMessage);
+    this._sentMessage = await this.message.reply('Đang xử lý...');
     return this._sentMessage;
   }
 
   async reply(content) {
     this.replied = true;
-    this._sentMessage = await this.message.reply(content);
+    this._sentMessage = await this.message.reply(sanitizePrefixPayload(content));
     return this._sentMessage;
   }
 
   async editReply(content) {
+    const sanitized = sanitizePrefixPayload(content);
     if (this._sentMessage) {
-      if (typeof content === 'object' && content.embeds && !content.content) {
-        content.content = '';
+      if (typeof sanitized === 'object' && sanitized !== null && sanitized.embeds && !sanitized.content) {
+        sanitized.content = '';
       }
 
-      return this._sentMessage.edit(content);
+      return this._sentMessage.edit(sanitized);
     }
 
-    return this.reply(content);
+    return this.reply(sanitized);
   }
 
   async followUp(content) {
-    return this.channel.send(content);
+    return this.channel.send(sanitizePrefixPayload(content));
   }
 
   async fetchReply() {
@@ -221,4 +279,5 @@ class PseudoInteraction {
 
 module.exports = {
   PseudoInteraction,
+  sanitizePrefixPayload,
 };

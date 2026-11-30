@@ -1,71 +1,26 @@
 const logger = require('../../utils/core/logger');
 const { DISCORD_MESSAGE_MAX_LENGTH } = require('../../config/constants');
+const { splitMessageIntoChunks } = require('../../utils/text/string');
 
-function splitMessageIntoChunks(text, maxLength = DISCORD_MESSAGE_MAX_LENGTH) {
-  const chunks = [];
-
-  if (text.includes('```')) {
-    const parts = text.split(/(```(?:\w+)?\n[\s\S]*?```)/g);
-
-    let currentChunk = '';
-
-    for (const part of parts) {
-      if (currentChunk.length + part.length > maxLength) {
-        chunks.push(currentChunk);
-        currentChunk = part;
-      } else {
-        currentChunk += part;
-      }
-    }
-
-    if (currentChunk) {
-      chunks.push(currentChunk);
+async function replyChunked(message, text) {
+  if (text.length > DISCORD_MESSAGE_MAX_LENGTH) {
+    const chunks = splitMessageIntoChunks(text, DISCORD_MESSAGE_MAX_LENGTH);
+    for (const chunk of chunks) {
+      await message.reply(chunk);
     }
   } else {
-    let startPos = 0;
-
-    while (startPos < text.length) {
-      if (startPos + maxLength >= text.length) {
-        chunks.push(text.substring(startPos));
-        break;
-      }
-
-      let endPos = startPos + maxLength;
-      while (endPos > startPos && text[endPos] !== ' ' && text[endPos] !== '\n') {
-        endPos--;
-      }
-
-      if (endPos === startPos) {
-        endPos = startPos + maxLength;
-      } else {
-        endPos++;
-      }
-
-      chunks.push(text.substring(startPos, endPos));
-      startPos = endPos;
-    }
+    await message.reply(text);
   }
-
-  return chunks;
 }
 
 async function handleMemoryRequest(message, ConversationService, memoryRequest, typingController = null) {
   try {
     const conversationId = ConversationService.extractUserId(message);
-
     const memoryAnalysis = await ConversationService.getMemoryAnalysis(conversationId, memoryRequest);
 
     typingController?.pause();
-    if (memoryAnalysis.length > DISCORD_MESSAGE_MAX_LENGTH) {
-      const chunks = splitMessageIntoChunks(memoryAnalysis);
-      for (const chunk of chunks) {
-        await message.reply(chunk);
-      }
-    } else {
-      await message.reply(memoryAnalysis);
-    }
+    await replyChunked(message, memoryAnalysis);
     typingController?.stop();
-
   } catch (error) {
     typingController?.stop();
     logger.error('memory', 'Error handling memory request:', error);
@@ -73,4 +28,4 @@ async function handleMemoryRequest(message, ConversationService, memoryRequest, 
   }
 }
 
-module.exports = { handleMemoryRequest, splitMessageIntoChunks };
+module.exports = { handleMemoryRequest, splitMessageIntoChunks, replyChunked };

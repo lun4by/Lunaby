@@ -1,9 +1,6 @@
-const { EmbedBuilder } = require('discord.js');
 const logger = require('../../utils/core/logger.js');
-const MariaModDB = require('../database/MariaModDB.js');
 const emojis = require('../../config/emojis.js');
 const { getCachedGuildSettings } = require('../../utils/guild/guildLocale.js');
-
 const { createEmbed } = require('../../utils/discord/builderFactory');
 let autoPoster = null;
 let webhookApp = null;

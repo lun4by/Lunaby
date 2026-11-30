@@ -1,28 +1,16 @@
 const { MessageFlags } = require('discord.js');
 const consentService = require('../services/user/consentService');
-const i18nManager = require('../services/i18n/i18nManager');
 const logger = require('../utils/core/logger.js');
 const emojis = require('../config/emojis.js');
-const { getGuildLocale } = require('../utils/guild/guildLocale.js');
-
-async function getInteractionTranslator(interaction) {
-  let locale = 'vi';
-
-  try {
-    if (interaction.guildId) {
-      locale = await getGuildLocale(interaction.guildId);
-    }
-  } catch (error) {
-    logger.warn('consent_handler', `Failed to resolve locale for consent interaction: ${error.message}`);
-  }
-
-  return (key, options) => i18nManager.t(key, locale, options);
-}
+const { resolveCommandLocale } = require('./commands/commandGuards');
 
 async function handleConsentInteraction(interaction) {
   if (!interaction.isButton()) return;
 
-  const t = await getInteractionTranslator(interaction);
+  await resolveCommandLocale(interaction, interaction.guildId).catch((error) => {
+    logger.warn('consent_handler', `Failed to resolve locale for consent interaction: ${error.message}`);
+  });
+  const t = interaction.t;
 
   const { customId, user } = interaction;
 

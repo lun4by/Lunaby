@@ -6,7 +6,8 @@ const { CONVERSATION_CLEANUP_INTERVAL_MS } = require('../../config/constants');
 
 class StorageDB {
   constructor() {
-    setInterval(() => this.cleanupOldConversations(), CONVERSATION_CLEANUP_INTERVAL_MS);
+    const timer = setInterval(() => this.cleanupOldConversations(), CONVERSATION_CLEANUP_INTERVAL_MS);
+    timer.unref?.();
   }
 
   async initDatabase() {

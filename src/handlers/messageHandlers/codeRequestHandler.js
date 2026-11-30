@@ -1,8 +1,9 @@
 const AICore = require('../../services/ai/AICore');
 const logger = require('../../utils/core/logger');
 const { sendStreamingMessage } = require('../../services/ai/StreamingService');
-const { splitMessageIntoChunks } = require('./memoryRequestHandler');
+const { replyChunked } = require('./memoryRequestHandler');
 const { DEFAULT_MODEL } = require('../../config/constants');
+const { LANGUAGE_DETECTION_PATTERNS } = require('../../config/patterns');
 const Validators = require('../../utils/text/validators');
 const conversationManager = require('../conversationManager');
 const prompts = require('../../config/prompts');
@@ -11,7 +12,6 @@ const QuotaService = require('../../services/user/QuotaService');
 const MemoryService = require('../../services/ai/MemoryService');
 
 function formatCodeResponse(text) {
-  const { LANGUAGE_DETECTION_PATTERNS } = require('../../config/patterns');
   let language = 'javascript';
 
   for (const [lang, pattern] of Object.entries(LANGUAGE_DETECTION_PATTERNS)) {
@@ -25,10 +25,11 @@ function formatCodeResponse(text) {
 }
 
 async function handleCodeRequest(message, content, ConversationService, typingController = null) {
+  const globalUserId = message.author.id;
+
   try {
     const promptContent = content.replace(/<@!?\d+>/g, '').trim();
     const conversationId = ConversationService.extractUserId(message);
-    const globalUserId = message.author.id;
 
     const quotaCheck = await QuotaService.canUseMessages(globalUserId, 1);
     if (!quotaCheck.allowed) {
@@ -62,12 +63,17 @@ async function handleCodeRequest(message, content, ConversationService, typingCo
       throw new Error('No valid messages for code request');
     }
 
-    const response = await sendStreamingMessage(message.channel, validMessages, { typingController });
+    const replyTarget = message.guild ? message : null;
+    const response = await sendStreamingMessage(
+      message.channel,
+      validMessages,
+      { typingController },
+      replyTarget
+    );
     await conversationManager.addMessage(conversationId, 'assistant', response);
     await MemoryService.extractMemoryFromConversation(conversationId, promptContent, response);
     await MemoryService.updateInteractionStats(conversationId);
     await QuotaService.recordMessageUsage(globalUserId, 1);
-
   } catch (streamError) {
     ErrorHandler.logError('CODE', 'Code streaming failed, falling back to non-streaming', streamError, 'warn');
 
@@ -80,14 +86,7 @@ async function handleCodeRequest(message, content, ConversationService, typingCo
       }
 
       typingController?.pause();
-      if (formattedResponse.length > 2000) {
-        const chunks = splitMessageIntoChunks(formattedResponse);
-        for (const chunk of chunks) {
-          await message.reply(chunk);
-        }
-      } else {
-        await message.reply(formattedResponse);
-      }
+      await replyChunked(message, formattedResponse);
       typingController?.stop();
 
       await QuotaService.recordMessageUsage(globalUserId, 1);

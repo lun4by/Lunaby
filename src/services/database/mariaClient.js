@@ -10,12 +10,12 @@ class MariaDBClient {
         if (this.pool) return this.pool;
 
         const host = process.env.MARIADB_HOST || 'localhost';
-        const port = parseInt(process.env.MARIADB_PORT || '3306');
+        const port = parseInt(process.env.MARIADB_PORT || '3306', 10);
         const user = process.env.MARIADB_USER || 'root';
         const password = process.env.MARIADB_PASSWORD || '';
         const database = process.env.MARIADB_DATABASE || 'lunaby';
 
-        this.pool = mariadb.createPool({
+        const pool = mariadb.createPool({
             host,
             port,
             user,
@@ -29,8 +29,12 @@ class MariaDBClient {
 
         let conn;
         try {
-            conn = await this.pool.getConnection();
-            logger.info('mariadb', `Connected to MariaDB`);
+            conn = await pool.getConnection();
+            this.pool = pool;
+            logger.info('mariadb', 'Connected to MariaDB');
+        } catch (error) {
+            await pool.end().catch(() => {});
+            throw error;
         } finally {
             if (conn) conn.release();
         }

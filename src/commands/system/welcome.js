@@ -42,7 +42,7 @@ module.exports = {
 
         const subCommand = getHybridSubcommand(interaction);
 
-        if (!subCommand) {
+        if (!subCommand || !['set', 'disable'].includes(subCommand)) {
             const prefix = await resolveHybridPrefix(interaction);
             return (interaction.message || interaction).reply({ content: interaction.t('commands.welcome.usage', { prefix }) });
         }

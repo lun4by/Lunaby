@@ -95,5 +95,69 @@ module.exports = {
     uptimeString += `${seconds}s`;
 
     return includePrefix ? `Uptime: ${uptimeString}` : uptimeString;
+  },
+
+  formatNumber: function (value) {
+    return new Intl.NumberFormat('en-US').format(Number(value) || 0);
+  },
+
+  splitMessageIntoChunks: function (text, maxLength = 2000) {
+    if (!text || typeof text !== 'string') return [];
+    if (text.length <= maxLength) return [text];
+
+    const chunks = [];
+
+    const splitPlainSegment = (segment) => {
+      let startPos = 0;
+      while (startPos < segment.length) {
+        if (startPos + maxLength >= segment.length) {
+          chunks.push(segment.substring(startPos));
+          break;
+        }
+
+        let endPos = startPos + maxLength - 1;
+        while (endPos > startPos && segment[endPos] !== ' ' && segment[endPos] !== '\n') {
+          endPos--;
+        }
+
+        if (endPos === startPos) {
+          endPos = startPos + maxLength;
+        } else {
+          endPos++;
+        }
+
+        chunks.push(segment.substring(startPos, endPos));
+        startPos = endPos;
+      }
+    };
+
+    if (text.includes('```')) {
+      const parts = text.split(/(```(?:\w+)?\n[\s\S]*?```)/g).filter(Boolean);
+      let currentChunk = '';
+
+      for (const part of parts) {
+        if (currentChunk.length + part.length > maxLength) {
+          if (currentChunk) {
+            chunks.push(currentChunk);
+            currentChunk = '';
+          }
+          if (part.length > maxLength) {
+            splitPlainSegment(part);
+          } else {
+            currentChunk = part;
+          }
+        } else {
+          currentChunk += part;
+        }
+      }
+
+      if (currentChunk) {
+        chunks.push(currentChunk);
+      }
+    } else {
+      splitPlainSegment(text);
+    }
+
+    return chunks;
   }
 };

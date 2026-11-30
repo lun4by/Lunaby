@@ -1,9 +1,6 @@
-const {SlashCommandBuilder, PermissionFlagsBits, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const logger = require('../../utils/core/logger');
-const fs = require('fs');
 const emojis = require('../../config/emojis.js');
-
-const OWNER_ID = process.env.OWNER_ID;
 
 const reply = (interaction, content) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
 
@@ -40,15 +37,15 @@ module.exports = {
                 ))
             .addBooleanOption(opt => opt.setName('enabled').setDescription('Bật/tắt').setRequired(true)))
         .addSubcommand(sub => sub.setName('reset').setDescription('Khôi phục cài đặt ghi log về mặc định')),
-    prefix: { name: 'logger', aliases: ['log'], description: 'Quản lý cài đặt hệ thống ghi log' },
+    prefix: { name: 'logger', aliases: ['log'], description: 'Quản lý cài đặt hệ thống ghi log', adminOnly: true },
     cooldown: 5,
 
     async execute(interaction) {
-        if (interaction.user.id !== OWNER_ID) {
+        if (interaction.user.id !== process.env.OWNER_ID?.trim()) {
             return reply(interaction, interaction.t('commands.admin.logger.owner_only'));
         }
 
-        const sub = interaction.options.getSubcommand();
+        const sub = interaction.options.getSubcommand() || 'status';
 
         if (sub === 'status') {
             const config = logger.getConfig();
@@ -68,14 +65,20 @@ module.exports = {
         if (sub === 'disable') { logger.setEnabled(false); return reply(interaction, interaction.t('commands.admin.logger.disabled')); }
 
         if (sub === 'level') {
-            const level = interaction.options.getString('level');
+            const level = interaction.options.getString('level')?.toLowerCase();
+            if (!level || !['info', 'debug', 'warn', 'error'].includes(level)) {
+                return reply(interaction, `${emojis.error} Level không hợp lệ (info, debug, warn, error).`);
+            }
             logger.setLevel(level);
             return reply(interaction, interaction.t('commands.admin.logger.set_level', { level: level.toUpperCase() }));
         }
 
         if (sub === 'category') {
-            const category = interaction.options.getString('category');
+            const category = interaction.options.getString('category')?.toLowerCase();
             const enabled = interaction.options.getBoolean('enabled');
+            if (!category || typeof enabled !== 'boolean') {
+                return reply(interaction, `${emojis.error} Vui lòng cung cấp danh mục và trạng thái (true/false).`);
+            }
             logger.setCategoryEnabled(category, enabled);
             const msg = enabled ? interaction.t('commands.admin.logger.set_category_on', { category }) : interaction.t('commands.admin.logger.set_category_off', { category });
             return reply(interaction, msg);

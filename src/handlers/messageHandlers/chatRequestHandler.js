@@ -1,6 +1,6 @@
 const logger = require('../../utils/core/logger');
 const { sendStreamingMessage } = require('../../services/ai/StreamingService');
-const { splitMessageIntoChunks } = require('./memoryRequestHandler');
+const { replyChunked } = require('./memoryRequestHandler');
 const { DEFAULT_MODEL } = require('../../config/constants');
 const Validators = require('../../utils/text/validators');
 const conversationManager = require('../conversationManager');
@@ -14,7 +14,6 @@ async function handleChatRequest(message, content, ConversationService, typingCo
   const globalUserId = message.author.id;
 
   try {
-
     const quotaCheck = await QuotaService.canUseMessages(globalUserId, 1);
     if (!quotaCheck.allowed) {
       typingController?.stop();
@@ -27,13 +26,12 @@ async function handleChatRequest(message, content, ConversationService, typingCo
     const langKey = message.t ? message.t('system.lang_name') : 'Vietnamese';
     const systemPrompt = prompts.system.main.replace(/\$\{language\}/g, langKey);
     await conversationManager.loadConversationHistory(conversationId, systemPrompt, DEFAULT_MODEL);
-    let messages = conversationManager.getHistory(conversationId);
 
     const memoryAwarePrompt = await ConversationService.enrichPromptWithMemory(content, conversationId);
     const enhancedPrompt = `${prompts.chat.instructions}\n${memoryAwarePrompt}`;
 
     await conversationManager.addMessage(conversationId, 'user', enhancedPrompt);
-    messages = conversationManager.getHistory(conversationId);
+    const messages = conversationManager.getHistory(conversationId);
 
     logger.debug('chat', `Messages before validation: ${messages.length}`);
     const validMessages = Validators.cleanMessages(messages);
@@ -55,7 +53,6 @@ async function handleChatRequest(message, content, ConversationService, typingCo
     await MemoryService.extractMemoryFromConversation(conversationId, content, response);
     await MemoryService.updateInteractionStats(conversationId);
     await QuotaService.recordMessageUsage(globalUserId, 1);
-
   } catch (streamError) {
     ErrorHandler.logError('CHAT', 'Streaming failed, falling back to non-streaming', streamError, 'warn');
 
@@ -71,14 +68,7 @@ async function handleChatRequest(message, content, ConversationService, typingCo
       }
 
       typingController?.pause();
-      if (response.length > 2000) {
-        const chunks = splitMessageIntoChunks(response);
-        for (const chunk of chunks) {
-          await message.reply(chunk);
-        }
-      } else {
-        await message.reply(response);
-      }
+      await replyChunked(message, response);
       typingController?.stop();
 
       await QuotaService.recordMessageUsage(globalUserId, 1);

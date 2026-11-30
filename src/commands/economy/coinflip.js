@@ -1,11 +1,8 @@
-const {SlashCommandBuilder, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const EconomyService = require('../../services/user/EconomyService');
+const { formatNumber } = require('../../utils/text/string');
 const emojis = require('../../config/emojis');
 const logger = require('../../utils/core/logger');
-
-function formatNumber(value) {
-  return new Intl.NumberFormat('en-US').format(value);
-}
 
 function parsePrefixInput(args) {
   const normalized = (args || []).map((arg) => String(arg).toLowerCase());

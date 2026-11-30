@@ -1,4 +1,4 @@
-const i18nManager = require('../services/i18n/i18nManager');
+const { bindTranslator } = require('../handlers/commands/commandGuards');
 const {
   notifyBlacklistedGuildAndLeave,
   notifyBlacklistedUser,
@@ -8,11 +8,6 @@ const {
 const { getCachedGuildSettings } = require('../utils/guild/guildLocale.js');
 
 const DEFAULT_LOCALE = 'vi';
-
-function bindTranslator(target, locale = DEFAULT_LOCALE) {
-  target.t = (key, options) => i18nManager.t(key, locale, options);
-  return locale;
-}
 
 async function ensureInteractionAllowed(interaction) {
   const blockedGuild = interaction.guild ? await shouldBlockGuild(interaction.guild) : null;

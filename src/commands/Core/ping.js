@@ -8,13 +8,13 @@ module.exports = {
     data: new SlashCommandBuilder()
         .setName('ping')
         .setDescription('Kiểm tra độ trễ và trạng thái kết nối của bot'),
-    prefix: { name: 'ping', aliases: ['p'], description: 'Kiểm tra độ trễ' },
+    prefix: { name: 'ping', aliases: ['latency'], description: 'Kiểm tra độ trễ' },
     cooldown: 10,
 
     async execute(interaction) {
         await interaction.deferReply();
         const sent = await interaction.fetchReply();
-        const pingLatency = ((sent.createdTimestamp - interaction.createdTimestamp) / 100).toFixed(0);
+        const pingLatency = Math.max(0, sent.createdTimestamp - interaction.createdTimestamp);
         const latency = { ping: pingLatency, ws: interaction.client.ws.ping };
 
         const response = await interaction.editReply({
@@ -33,7 +33,8 @@ module.exports = {
             }
 
             if (i.customId === 'refresh_status') {
-                const refreshed = { ping: pingLatency, ws: interaction.client.ws.ping };
+                const refreshedPing = Math.max(0, Date.now() - i.createdTimestamp);
+                const refreshed = { ping: refreshedPing, ws: interaction.client.ws.ping };
                 await i.update({
                     embeds: [createStatusEmbed(refreshed, interaction)],
                     components: [createActionRow(true, interaction)],

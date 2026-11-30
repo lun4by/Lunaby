@@ -33,7 +33,7 @@ const conversationManager = (() => {
     }
   };
 
-  setInterval(() => {
+  const cleanupTimer = setInterval(() => {
     const now = Date.now();
     const inactiveThreshold = 15 * 60 * 1000;
 
@@ -45,6 +45,7 @@ const conversationManager = (() => {
       }
     }
   }, 5 * 60 * 1000);
+  cleanupTimer.unref?.();
 
   return {
     async loadConversationHistory(userId, systemPrompt, modelName) {

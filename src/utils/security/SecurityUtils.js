@@ -30,7 +30,8 @@ class SecurityUtils {
     let sanitized = text.substring(0, MAX_INPUT_LENGTH);
 
     for (const pattern of INJECTION_PATTERNS) {
-      sanitized = sanitized.replace(pattern, '[REDACTED_SYSTEM_OVERRIDE]');
+      const globalPattern = new RegExp(pattern.source, 'gi');
+      sanitized = sanitized.replace(globalPattern, '[REDACTED_SYSTEM_OVERRIDE]');
     }
 
     return sanitized.trim();

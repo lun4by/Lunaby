@@ -1,11 +1,8 @@
-const {SlashCommandBuilder, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const CreditsService = require('../../services/user/CreditsService');
+const { formatNumber } = require('../../utils/text/string');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis');
-
-function formatNumber(value) {
-  return new Intl.NumberFormat('en-US').format(value);
-}
 
 module.exports = {
   data: new SlashCommandBuilder()

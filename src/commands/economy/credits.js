@@ -1,11 +1,8 @@
-const {SlashCommandBuilder, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const CreditsService = require('../../services/user/CreditsService');
+const { formatNumber } = require('../../utils/text/string');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis');
-
-function formatCredits(amount) {
-  return new Intl.NumberFormat('en-US').format(amount);
-}
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -21,7 +18,7 @@ module.exports = {
       const { credits } = await CreditsService.getUserCredits(targetUser.id);
 
       await interaction.reply({
-        content: interaction.t('commands.credits.balance', { amount: formatCredits(credits) })
+        content: interaction.t('commands.credits.balance', { amount: formatNumber(credits) })
       });
     } catch (error) {
       logger.error('credits', 'Error while running /credits:', error);

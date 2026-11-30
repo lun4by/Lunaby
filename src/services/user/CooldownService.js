@@ -38,7 +38,8 @@ function cleanup() {
     }
 }
 
-setInterval(cleanup, CLEANUP_INTERVAL);
+const cleanupTimer = setInterval(cleanup, CLEANUP_INTERVAL);
+cleanupTimer.unref?.();
 
 module.exports = {
     check,

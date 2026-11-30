@@ -56,19 +56,9 @@ module.exports = {
             }
 
             if (subCommand === 'set') {
-                let channel;
-
-                if (isSlash) {
-                    channel = interaction.options.getChannel('channel');
-                } else {
-                    channel = interaction.message.mentions.channels.first();
-                    const args = interaction.args.slice();
-                    if (args[0] === 'set') args.shift();
-
-                    if (args.length > 0 && args[0].match(/<#\d+>/)) {
-                        args.shift();
-                    }
-                }
+                const channel = isSlash
+                    ? interaction.options.getChannel('channel')
+                    : interaction.message?.mentions?.channels?.first();
 
                 if (!channel) {
                     const prefix = await resolveHybridPrefix(interaction);

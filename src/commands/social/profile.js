@@ -16,6 +16,13 @@ module.exports = {
   cooldown: 5,
 
   async execute(interaction) {
+    if (!interaction.guild) {
+      return interaction.reply({
+        content: `${emojis.error} ${interaction.t('commands.leave.guild_only')}`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
     await interaction.deferReply();
 
     try {
@@ -30,15 +37,15 @@ module.exports = {
         });
       }
 
-      const presence = interaction.guild.presences.cache.get(targetUser.id)
-        || await interaction.guild.presences.fetch(targetUser.id).catch(() => null);
-
       if (targetUser.bot) {
         return interaction.editReply({
           content: `${emojis.error} ${interaction.t('commands.profile.no_bot')}`,
-          flags: MessageFlags.Ephemeral
         });
       }
+
+      const presence = interaction.guild.presences?.cache?.get(targetUser.id)
+        || member.presence
+        || null;
 
       const profile = await UserProfileDB.getUserProfile(targetUser.id);
       const profileData = profile?.data?.profile || {};
@@ -51,7 +58,6 @@ module.exports = {
       });
 
       await interaction.editReply({ content: '', files: [attachment] });
-
     } catch (error) {
       logger.error('profile', 'Error creating profile card:', error);
       await interaction.editReply({

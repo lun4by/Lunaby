@@ -1,8 +1,9 @@
-const {SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, MessageFlags} = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const ConversationService = require('../../services/ai/ConversationService.js');
 const { logModAction } = require('../../utils/moderation/modUtils.js');
 const { sendModLog, createModActionEmbed } = require('../../utils/moderation/modLogUtils.js');
-const { handlePermissionError, hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
+const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
+const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand.js');
 const logger = require('../../utils/core/logger.js');
 const emojis = require('../../config/emojis.js');
 const prompts = require('../../config/prompts.js');
@@ -30,13 +31,15 @@ module.exports = {
         }
 
         const targetUser = interaction.options.getUser('user');
-        const targetMember = interaction.options.getMember('user');
 
         if (!targetUser) {
-            const PrefixDB = require('../../services/database/PrefixDB');
-            const prefix = await PrefixDB.resolvePrefix(interaction.user?.id, interaction.guild?.id);
+            const prefix = await resolveHybridPrefix(interaction);
             return (interaction.message || interaction).reply({ content: interaction.t('commands.kick.usage', { prefix }) });
         }
+
+        const targetMember = interaction.options.getMember('user')
+            || interaction.guild?.members?.cache?.get(targetUser.id)
+            || await interaction.guild?.members?.fetch(targetUser.id).catch(() => null);
 
         if (!targetMember) {
             return interaction.reply({
@@ -47,7 +50,13 @@ module.exports = {
 
         const reason = interaction.options.getString('reason')?.trim() || interaction.t('commands.moderation_common.no_reason');
 
-        if (!targetMember.kickable) {
+        const callerHighest = interaction.member?.roles?.highest?.position;
+        const targetHighest = targetMember.roles?.highest?.position;
+        const isHigherOrEqual = typeof callerHighest === 'number' && typeof targetHighest === 'number'
+            && targetHighest >= callerHighest
+            && interaction.user.id !== interaction.guild?.ownerId;
+
+        if (!targetMember.kickable || isHigherOrEqual) {
             return interaction.reply({
                 content: `${emojis.error} ${interaction.t('commands.moderation_common.cant_action_higher_role')}`,
                 flags: MessageFlags.Ephemeral,
@@ -96,7 +105,6 @@ module.exports = {
             logger.error('moderation', `Error kicking ${targetUser.tag}: ${error.message}`);
             await interaction.editReply({
                 content: `${emojis.error} ${interaction.t('commands.kick.error_kick', { error: error.message })}`,
-                flags: MessageFlags.Ephemeral
             });
         }
     },

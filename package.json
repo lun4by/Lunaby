@@ -7,6 +7,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "test": "node --test tests/*.test.js",
     "test:tts": "node --test tests/tts.test.js",
     "start": "npm run bot",
     "bot": "node shard.js",
@@ -29,16 +30,15 @@
   },
   "dependencies": {
     "@discordjs/voice": "^0.19.2",
-    "@gradio/client": "^2.1.0",
     "@top-gg/sdk": "^3.1.6",
-    "discord.js": "^14.26.2",
-    "dotenv": "^17.4.1",
-    "express": "^5.2.1",
-    "i18next": "^26.0.4",
+    "discord.js": "^14.28.1",
+    "dotenv": "^17.4.2",
+    "express": "^5.3.0",
+    "i18next": "^26.7.2",
     "lunaby-canvas": "github:lun4by/Lunaby-canvas",
     "lunaby-sdk": "^2.1.1",
-    "mariadb": "^3.5.2",
-    "mongodb": "^7.1.1",
+    "mariadb": "^3.5.5",
+    "mongodb": "^7.9.1",
     "opusscript": "^0.1.1",
     "topgg-autoposter": "^2.0.2"
   },

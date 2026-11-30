@@ -23,7 +23,7 @@ module.exports = {
     cooldown: 5,
 
     async execute(interaction) {
-        const isOwner = interaction.user.id === process.env.OWNER_ID;
+        const isOwner = interaction.user.id === process.env.OWNER_ID?.trim();
 
         const commandsPath = path.join(__dirname, '../');
         const commandFolders = fs.readdirSync(commandsPath, { withFileTypes: true })
@@ -245,7 +245,7 @@ function getCategoryMetadata(category, interaction) {
         'fun': { emoji: emojis.categories.fun },
     };
 
-    const emoji = categoryMap[category]?.emoji || emojis.categories.folder;
+    const emoji = categoryMap[String(category).toLowerCase()]?.emoji || emojis.categories.folder;
 
     return { label, description: desc, emoji };
 }

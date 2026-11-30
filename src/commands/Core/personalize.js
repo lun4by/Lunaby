@@ -28,22 +28,6 @@ function isPrivacyEnabled(value) {
     return true;
 }
 
-function toButtonEmoji(emojiValue) {
-    if (!emojiValue || typeof emojiValue !== 'string') return undefined;
-
-    const customEmojiMatch = emojiValue.match(/^<(a?):([a-zA-Z0-9_]+):(\d+)>$/);
-    if (customEmojiMatch) {
-        const [, animatedFlag, name, id] = customEmojiMatch;
-        return {
-            id,
-            name,
-            animated: animatedFlag === 'a',
-        };
-    }
-
-    return { name: emojiValue };
-}
-
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('personalize')
@@ -64,7 +48,9 @@ module.exports = {
 
         const message = await interaction.fetchReply();
 
-        const collector = message.createMessageComponentCollector();
+        const collector = message.createMessageComponentCollector({
+            time: 300000,
+        });
 
         collector.on('collect', async (i) => {
             if (i.user.id !== interaction.user.id) {
@@ -429,11 +415,12 @@ async function handleButtonClick(i, userId, interaction, collector) {
 }
 
 function autoRemoveNotification(i, memory, interaction) {
-    setTimeout(async () => {
+    const timer = setTimeout(async () => {
         try {
             await i.editReply({
                 components: buildPersonalizeComponents(interaction, memory),
             });
         } catch { }
     }, 5000);
+    timer.unref?.();
 }
