@@ -1,7 +1,8 @@
 const { ActivityType, Events } = require('discord.js');
 const mariaClient = require('../services/database/maria/client');
 const { initializeMongo } = require('../services/database/mongo/setup');
-const { syncAllGuilds } = require('../handlers/guildHandler');
+const { leaveBlacklistedGuilds } = require('../handlers/guildHandler');
+const { deployGlobalCommands, clearLegacyGuildCommands } = require('../services/system/CommandDeployService');
 const CommandsJSONService = require('../services/system/CommandsJSONService');
 const { loadLVoiceCache, cleanupZombieChannels } = require('./voiceStateUpdate.js');
 const logger = require('../utils/core/logger.js');
@@ -70,8 +71,9 @@ async function initializeReadyState(client, loadCommands) {
   ]);
 
   await runStartupStep('JSON generation', () => CommandsJSONService.generateCommandsJSON());
-  // Also leaves blacklisted guilds before deploying commands to them.
-  await runStartupStep('Guild sync', () => syncAllGuilds(client));
+  await runStartupStep('Blacklisted guild cleanup', () => leaveBlacklistedGuilds(client));
+  await runStartupStep('Global command deploy', () => deployGlobalCommands(client));
+  await runStartupStep('Legacy guild command cleanup', () => clearLegacyGuildCommands(client));
   await runStartupStep('lvoice cache load', async () => {
     await loadLVoiceCache();
     await cleanupZombieChannels(client);

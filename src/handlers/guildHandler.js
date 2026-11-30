@@ -1,6 +1,4 @@
-const { REST, Routes } = require('discord.js');
 const { invalidateGuildSettingsCache } = require('../utils/guild/guildSettings.js');
-const { getCommandsJson, loadCommands } = require('./commandHandler');
 const BlacklistService = require('../services/user/BlacklistService');
 const { notifyBlacklistedGuildAndLeave } = require('../utils/discord/blacklistUtils');
 const logger = require('../utils/core/logger.js');
@@ -14,8 +12,6 @@ const {
   forgetGuildName,
   shouldLogGuildMembership,
 } = require('../utils/guild/guildLogUtils');
-
-const guildCommandDeployDelayMs = 1000;
 
 const sendGlobalLog = async (client, message) => {
   const logChannelId = await BotSettingsDB.get('global_log_channel');
@@ -45,14 +41,6 @@ async function ensureGuildAllowed(guild) {
 
   await notifyBlacklistedGuildAndLeave(guild, blacklistEntry.reason);
   return false;
-}
-
-function resolveCommandsToRegister(client, commands) {
-  return commands?.length ? commands : getCommandsJson(client);
-}
-
-async function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function findDefaultChannel(guild) {
@@ -94,42 +82,7 @@ async function handleGuildLeave(guild) {
   await removeGuildFromDB(guild.id);
 }
 
-async function deployCommandsToGuild(guildId, existingCommands = null, client = null) {
-  const token = process.env.DISCORD_TOKEN;
-  const clientId = process.env.CLIENT_ID;
-
-  if (!token) throw new Error('DISCORD_TOKEN is not configured');
-  if (!clientId) throw new Error('CLIENT_ID is not configured');
-
-  const commands = existingCommands || (client ? getCommandsJson(client) : []);
-  if (!commands?.length) {
-    logger.warn('guild', `No commands to deploy for guild ID: ${guildId}`);
-    return [];
-  }
-
-  try {
-    const rest = new REST({ version: '10' }).setToken(token);
-    logger.info('guild_deploy', `Deploying ${commands.length} commands for guild ${guildId}...`);
-
-    const data = await rest.put(
-      Routes.applicationGuildCommands(clientId, guildId),
-      { body: commands }
-    );
-
-    logger.info('guild_deploy', `Deploy succeeded: ${data.length} commands for guild ${guildId}`);
-
-    if (data.length !== commands.length) {
-      logger.warn('guild_deploy', `Deployed command count (${commands.length}) differs from Discord confirmed count (${data.length})`);
-    }
-
-    return data;
-  } catch (error) {
-    logger.error('guild_deploy', `Error deploying commands for guild ${guildId}:`, error);
-    throw error;
-  }
-}
-
-async function handleGuildJoin(guild, commands) {
+async function handleGuildJoin(guild) {
   const guildName = resolveGuildLogName(guild);
   if (shouldLogGuildMembership(guild)) {
     const memberCount = Number.isInteger(guild.memberCount) ? ` - ${guild.memberCount} members` : '';
@@ -145,14 +98,8 @@ async function handleGuildJoin(guild, commands) {
       return;
     }
 
+    // Slash commands are global, so a new guild has them right away.
     rememberGuildName(guild);
-    const commandsToRegister = resolveCommandsToRegister(guild.client, commands);
-    if (!commandsToRegister?.length) {
-      logger.error('guild_deploy', `No commands to deploy for server ${guild.name}`);
-      return;
-    }
-
-    await deployCommandsToGuild(guild.id, commandsToRegister, guild.client);
 
     const defaultChannel = findDefaultChannel(guild);
     if (defaultChannel) {
@@ -167,56 +114,19 @@ async function handleGuildJoin(guild, commands) {
   }
 }
 
-async function syncAllGuilds(client, commands = null) {
-  logger.info('guild_deploy', 'Starting synchronization for all guilds...');
-
-  try {
-    if (!commands && (!client.commands || client.commands.size === 0)) {
-      loadCommands(client);
-    }
-
-    const guilds = client.guilds.cache;
-    if (guilds.size === 0) {
-      logger.warn('guild_deploy', 'No guilds found. The bot has not been added to any server yet.');
-      return;
-    }
-
-    const commandsToRegister = resolveCommandsToRegister(client, commands);
-    if (!commandsToRegister?.length) {
-      logger.error('guild_deploy', 'No commands to deploy!');
-      return;
-    }
-
-    let deployCount = 0;
-    let deployErrors = 0;
-
-    for (const guild of guilds.values()) {
-      if (!(await ensureGuildAllowed(guild))) {
-        continue;
-      }
-
-      try {
-        await deployCommandsToGuild(guild.id, commandsToRegister, client);
-        deployCount++;
-        await sleep(guildCommandDeployDelayMs);
-      } catch (error) {
-        deployErrors++;
-        logger.error('guild_deploy', `Error deploying commands for guild ${guild.name}:`, error.message);
-      }
-    }
-
-    logger.info('guild_deploy', `Synchronization completed: Deploy ${deployCount}/${guilds.size}${deployErrors > 0 ? `, Errors: ${deployErrors}` : ''}`);
-
-  } catch (error) {
-    logger.error('guild_deploy', 'Critical error while syncing guilds:', error);
-    throw error;
+/** Leave every blacklisted guild this shard is in. */
+async function leaveBlacklistedGuilds(client) {
+  let left = 0;
+  for (const guild of client.guilds.cache.values()) {
+    if (!(await ensureGuildAllowed(guild))) left++;
   }
+  if (left) logger.info('guild_deploy', `Left ${left} blacklisted guild(s)`);
+  return left;
 }
 
 module.exports = {
   handleGuildJoin,
   handleGuildLeave,
-  deployCommandsToGuild,
-  syncAllGuilds,
+  leaveBlacklistedGuilds,
 };
 
