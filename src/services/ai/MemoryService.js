@@ -27,6 +27,12 @@ const MAX_MEMORIES = 50;
 const MAX_PREFERENCE_ITEMS = 20;
 const MIN_EXTRACTION_MESSAGE_LENGTH = 12;
 const EXTRACTION_TIMEOUT_MS = 20000;
+/**
+ * JSON mode: LunabyAPI forwards it to the model (Heroku gpt-oss-120b), which then
+ * replies with a bare JSON object, and skips Discord formatting that could alter it.
+ * Older API versions ignore the field; parseExtraction still copes with extra text.
+ */
+const EXTRACTION_RESPONSE_FORMAT = Object.freeze({ type: 'json_object' });
 
 function coerceBoolean(value, fallback = undefined) {
   if (typeof value === 'boolean') return value;
@@ -98,15 +104,24 @@ function safeText(value) {
   return SecurityUtils.sanitizeInput(text);
 }
 
-function parseExtraction(content) {
-  const json = String(content || '').match(/\{[\s\S]*\}/);
-  if (!json) return null;
+function parseJsonObject(text) {
   try {
-    const parsed = JSON.parse(json[0]);
-    return parsed && typeof parsed === 'object' && parsed.extracted ? parsed : null;
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Extraction result, or null when there is nothing to remember. JSON mode returns
+ * a bare object; the `{...}` search is a fallback for replies with text around it.
+ */
+function parseExtraction(content) {
+  const text = String(content || '').trim();
+  const match = text.match(/\{[\s\S]*\}/);
+  const parsed = parseJsonObject(text) || (match ? parseJsonObject(match[0]) : null);
+  return parsed?.extracted ? parsed : null;
 }
 
 /**
@@ -282,6 +297,7 @@ class MemoryService {
       ], {
         max_tokens: MEMORY_EXTRACTION_MAX_TOKENS,
         temperature: MEMORY_EXTRACTION_TEMPERATURE,
+        response_format: EXTRACTION_RESPONSE_FORMAT,
         timeoutMs: EXTRACTION_TIMEOUT_MS,
       });
 
@@ -370,4 +386,5 @@ class MemoryService {
 
 module.exports = new MemoryService();
 module.exports.parseExtraction = parseExtraction;
+module.exports.EXTRACTION_RESPONSE_FORMAT = EXTRACTION_RESPONSE_FORMAT;
 module.exports.fromDocument = fromDocument;
