@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { InteractionContextType } = require('discord.js');
 const logger = require('../../utils/core/logger.js');
 
 let commandsJsonCache = null;
@@ -42,6 +43,12 @@ function registerCommand(client, filePath, commandsJson) {
   if (!jsonData.name || !jsonData.description) {
     logger.error('command', `Command "${commandName}" is missing name or description:`, jsonData);
     return;
+  }
+
+  // Commands are registered globally; keep them out of DMs, where most of
+  // them would have no guild to work with (guild commands never showed there).
+  if (!jsonData.contexts) {
+    jsonData.contexts = [InteractionContextType.Guild];
   }
 
   command.category = resolveCommandCategory(filePath);

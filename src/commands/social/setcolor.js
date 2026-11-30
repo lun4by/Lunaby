@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
-const MariaModDB = require('../../services/database/MariaModDB');
+const ProfileDB = require('../../services/database/maria/ProfileDB');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis');
 
@@ -38,7 +38,7 @@ module.exports = {
         });
       }
 
-      await MariaModDB.updateUserProfile(interaction.user.id, ['color'], [color]);
+      await ProfileDB.setFields(interaction.user.id, { color });
 
       if (color) {
         await interaction.editReply({

@@ -1,5 +1,4 @@
 const AICore = require('./AICore');
-const Validators = require('../../utils/text/validators');
 const { DISCORD_MESSAGE_MAX_LENGTH } = require('../../config/constants');
 const { createTypingController } = require('../../utils/discord/typingUtils');
 const { stripToolPlan, isRawToolCall } = require('../../utils/text/historyCleaner');
@@ -22,14 +21,18 @@ function splitByLength(text, maxLength) {
   return chunks;
 }
 
+/**
+ * Stream an answer into Discord: the first chunk is sent as a reply, later
+ * chunks edit it, overflow beyond 2000 characters goes into follow-up messages.
+ * `messages` must be ready to send (system prompt included).
+ */
 async function sendStreamingMessage(channel, messages, config = {}, replyToMessage = null) {
-  const validMessages = Validators.cleanMessages(messages);
-  if (!validMessages.length) throw new Error('No valid messages');
+  if (!messages?.length) throw new Error('No messages to send');
 
   const { typingController: externalTypingController, ...aiConfig } = config;
   const ownsTypingController = !externalTypingController;
   const typingController = externalTypingController || createTypingController(channel);
-  const requestConfig = { clientType: aiConfig.clientType || 'discord', ...aiConfig };
+  const requestConfig = aiConfig;
 
   if (ownsTypingController) {
     typingController.start();
@@ -91,7 +94,7 @@ async function sendStreamingMessage(channel, messages, config = {}, replyToMessa
 
     try {
       const result = await AICore.processChatStream(
-        validMessages,
+        messages,
         requestConfig,
         async (_chunk, accumulated) => {
           enqueueDisplayUpdate(accumulated);

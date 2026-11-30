@@ -9,9 +9,7 @@ const {
     MessageFlags,
 } = require('discord.js');
 const MemoryService = require('../../services/ai/MemoryService.js');
-const conversationManager = require('../../handlers/conversationManager.js');
-const prompts = require('../../config/prompts.js');
-const { DEFAULT_MODEL } = require('../../config/constants.js');
+const ChatService = require('../../services/ai/ChatService');
 const emojis = require('../../config/emojis.js');
 const logger = require('../../utils/core/logger.js');
 const { COLORS } = require('../../utils/discord/embedUtils.js');
@@ -354,7 +352,7 @@ async function handleButtonClick(i, userId, interaction) {
     if (i.customId === 'personalize_clear_confirm') {
         try {
             const memoryCleared = await MemoryService.clearUserMemories(userId);
-            const conversationReset = await conversationManager.resetConversation(userId, prompts.system.main, DEFAULT_MODEL);
+            const conversationReset = await ChatService.resetConversation(userId);
 
             if (!memoryCleared || !conversationReset) {
                 throw new Error('Không thể xóa toàn bộ dữ liệu người dùng');

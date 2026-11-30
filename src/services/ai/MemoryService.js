@@ -1,15 +1,32 @@
-const mongoClient = require('../database/mongoClient.js');
-const MariaModDB = require('../database/MariaModDB.js');
-const logger = require('../../utils/core/logger.js');
-const AICore = require('./AICore.js');
-const prompts = require('../../config/prompts.js');
-const SecurityUtils = require('../../utils/security/SecurityUtils.js');
-const CryptoUtils = require('../../utils/security/CryptoUtils.js');
+const mongo = require('../database/mongo/client');
+const ProfileDB = require('../database/maria/ProfileDB');
+const logger = require('../../utils/core/logger');
+const TtlCache = require('../../utils/core/ttlCache');
+const AICore = require('./AICore');
+const prompts = require('../../config/prompts');
+const SecurityUtils = require('../../utils/security/SecurityUtils');
+const CryptoUtils = require('../../utils/security/CryptoUtils');
 const {
+  COLLECTIONS,
   MEMORY_CACHE_EXPIRY_MS,
   MEMORY_EXTRACTION_MAX_TOKENS,
   MEMORY_EXTRACTION_TEMPERATURE,
-} = require('../../config/constants.js');
+} = require('../../config/constants');
+
+/** personalInfo keys the extractor may fill. Anything else it returns is ignored. */
+const EXTRACTABLE_PERSONAL_FIELDS = ['name', 'nickname', 'age', 'location', 'occupation', 'birthday', 'timezone'];
+/** Stored encrypted. */
+const SENSITIVE_FIELDS = ['name', 'nickname', 'location', 'customInstructions', 'birthday'];
+const PREFERENCE_LISTS = ['likes', 'dislikes', 'hobbies', 'topics'];
+const MEMORY_CATEGORIES = ['preference', 'fact', 'event', 'achievement'];
+/** Settings a user controls from /personalize or the dashboard; MariaDB holds the latest value. */
+const PERSONALIZATION_FIELDS = ['occupation', 'customInstructions'];
+const PRIVACY_FIELDS = ['allowSearchHistoryReference', 'allowMemoryStorage'];
+
+const MAX_MEMORIES = 50;
+const MAX_PREFERENCE_ITEMS = 20;
+const MIN_EXTRACTION_MESSAGE_LENGTH = 12;
+const EXTRACTION_TIMEOUT_MS = 20000;
 
 function coerceBoolean(value, fallback = undefined) {
   if (typeof value === 'boolean') return value;
@@ -22,542 +39,335 @@ function coerceBoolean(value, fallback = undefined) {
   return fallback;
 }
 
-function toTimestamp(value) {
-  const ts = new Date(value).getTime();
-  return Number.isFinite(ts) ? ts : 0;
+function defaultMemory(userId) {
+  return {
+    userId,
+    personalInfo: {},
+    preferences: { likes: [], dislikes: [], hobbies: [], topics: [] },
+    memories: [],
+    interactionStats: { totalMessages: 0, lastInteraction: null },
+    currentContext: { activeGoals: [] },
+    privacy: {
+      allowMemoryStorage: true,
+      allowPersonalInfoExtraction: true,
+      allowSearchHistoryReference: true,
+    },
+  };
 }
 
+function decryptValue(value, label) {
+  try {
+    return CryptoUtils.decrypt(value);
+  } catch (error) {
+    logger.warn('memory_service', `Failed to decrypt ${label}: ${error.message}`);
+    return value;
+  }
+}
+
+/** Mongo document -> plain memory object with defaults and decrypted fields. */
+function fromDocument(userId, doc) {
+  const base = defaultMemory(userId);
+  if (!doc) return base;
+
+  const personalInfo = { ...(doc.personalInfo || {}) };
+  for (const field of SENSITIVE_FIELDS) {
+    if (personalInfo[field]) personalInfo[field] = decryptValue(personalInfo[field], `personalInfo.${field}`);
+  }
+
+  return {
+    ...base,
+    personalInfo,
+    preferences: { ...base.preferences, ...(doc.preferences || {}) },
+    memories: (doc.memories || []).map((memory) => ({ ...memory, content: decryptValue(memory.content, `memory ${memory.id}`) })),
+    interactionStats: { ...base.interactionStats, ...(doc.interactionStats || {}) },
+    currentContext: { ...base.currentContext, ...(doc.currentContext || {}) },
+    privacy: { ...base.privacy, ...(doc.privacy || {}) },
+  };
+}
+
+function encryptIfSensitive(key, value) {
+  const field = key.replace(/^personalInfo\./, '');
+  return SENSITIVE_FIELDS.includes(field) && typeof value === 'string' ? CryptoUtils.encrypt(value) : value;
+}
+
+/** Clean text the model extracted before it is stored; null when it must not be stored. */
+function safeText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const text = String(value).trim();
+  if (!text || !SecurityUtils.validateMemoryContent(text).isValid) return null;
+  return SecurityUtils.sanitizeInput(text);
+}
+
+function parseExtraction(content) {
+  const json = String(content || '').match(/\{[\s\S]*\}/);
+  if (!json) return null;
+  try {
+    const parsed = JSON.parse(json[0]);
+    return parsed && typeof parsed === 'object' && parsed.extracted ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Long-term memory per user (MongoDB `user_memories`): facts the bot learned,
+ * preferences and stats. Personalization the user sets explicitly
+ * (occupation, custom instructions, privacy toggles) lives in MariaDB
+ * `user_profiles.extra_data`, shared with the dashboard, and wins over Mongo.
+ */
 class MemoryService {
   constructor() {
-    this.memoryCache = new Map();
-    this.sensitiveFields = ['name', 'nickname', 'location', 'customInstructions', 'birthday'];
+    this.cache = new TtlCache(MEMORY_CACHE_EXPIRY_MS);
   }
 
-  async _getMariaPersonalization(userId) {
-    try {
-      const profile = await MariaModDB.getUserProfile(userId);
-      const extra = typeof profile?.extra_data === 'string'
-        ? JSON.parse(profile.extra_data || '{}')
-        : (profile?.extra_data || {});
-
-      return {
-        personalInfo: extra.personalInfo || {},
-        privacy: extra.privacy || {},
-        updatedAt: profile?.updated_at || null,
-      };
-    } catch (error) {
-      logger.error('memory_service', `Error reading MariaDB personalization for ${userId}:`, error);
-      return { personalInfo: {}, privacy: {}, updatedAt: null };
-    }
-  }
-
-  async _saveMariaPersonalization(userId, updates = {}) {
-    try {
-      const profile = await MariaModDB.getUserProfile(userId);
-      const extra = typeof profile?.extra_data === 'string'
-        ? JSON.parse(profile.extra_data || '{}')
-        : (profile?.extra_data || {});
-
-      extra.personalInfo = {
-        ...(extra.personalInfo || {}),
-        ...(updates.personalInfo || {}),
-      };
-
-      extra.privacy = {
-        ...(extra.privacy || {}),
-        ...(updates.privacy || {}),
-      };
-
-      await MariaModDB.updateUserProfile(userId, ['extra_data'], [JSON.stringify(extra)]);
-      return true;
-    } catch (error) {
-      logger.error('memory_service', `Error saving MariaDB personalization for ${userId}:`, error);
-      return false;
-    }
-  }
-
-  _encryptPII(memory) {
-    if (!memory) return memory;
-    const encrypted = JSON.parse(JSON.stringify(memory));
-
-    if (encrypted.personalInfo) {
-      for (const field of this.sensitiveFields) {
-        if (encrypted.personalInfo[field]) {
-          encrypted.personalInfo[field] = CryptoUtils.encrypt(encrypted.personalInfo[field]);
-        }
-      }
-    }
-
-    if (Array.isArray(encrypted.memories)) {
-      encrypted.memories = encrypted.memories.map(m => ({
-        ...m,
-        content: CryptoUtils.encrypt(m.content)
-      }));
-    }
-
-    return encrypted;
-  }
-
-  _decryptPII(memory) {
-    if (!memory) return memory;
-
-    if (memory.personalInfo) {
-      for (const field of this.sensitiveFields) {
-        if (memory.personalInfo[field]) {
-          try {
-            memory.personalInfo[field] = CryptoUtils.decrypt(memory.personalInfo[field]);
-          } catch (err) {
-            logger.warn('memory_service', `Failed to decrypt personalInfo.${field}, keeping raw value: ${err.message}`);
-          }
-        }
-      }
-    }
-
-    if (Array.isArray(memory.memories)) {
-      memory.memories = memory.memories.map(m => {
-        try {
-          return { ...m, content: CryptoUtils.decrypt(m.content) };
-        } catch (err) {
-          logger.warn('memory_service', `Failed to decrypt memory ${m.id}: ${err.message}`);
-          return m;
-        }
-      });
-    }
-
-    return memory;
-  }
-
-  async getMemoryCollection() {
-    const db = mongoClient.getDb();
-    return db.collection('user_memories');
-  }
-
-  async initializeMemoryCollection() {
-    try {
-      const db = mongoClient.getDb();
-      const collections = await db.listCollections({ name: 'user_memories' }).toArray();
-      if (collections.length === 0) {
-        await db.createCollection('user_memories');
-      }
-
-      const collection = await this.getMemoryCollection();
-      await collection.createIndex({ userId: 1 }, { unique: true });
-      await collection.createIndex({ 'lastUpdated': 1 });
-      await collection.createIndex({ 'memories.category': 1 });
-
-      logger.info('memory_service', 'Memory system ready');
-    } catch (error) {
-      logger.error('memory_service', 'Error initializing memory collection:', error);
-      throw error;
-    }
-  }
-
-  getDefaultMemoryStructure(userId) {
-    return {
-      userId,
-      createdAt: new Date(),
-      lastUpdated: new Date(),
-      personalInfo: {
-        name: null, nickname: null, age: null, location: null,
-        occupation: null, customInstructions: null, birthday: null,
-        timezone: null, language: 'vi'
-      },
-      preferences: {
-        topics: [], hobbies: [], likes: [], dislikes: [],
-        favoriteAnime: [], favoriteGames: [], favoriteMusic: [],
-        communicationStyle: 'friendly'
-      },
-      memories: [],
-      relationships: { friends: [], familyMembers: [], pets: [] },
-      interactionStats: {
-        totalConversations: 0, totalMessages: 0,
-        firstInteraction: new Date(), lastInteraction: new Date(),
-        favoriteTopics: {}, conversationTimes: [],
-        responsePreferences: { detailLevel: 'medium', useEmojis: true, formalityLevel: 'casual' }
-      },
-      currentContext: { activeGoals: [], ongoingProjects: [], currentMood: null, recentTopics: [] },
-      privacy: {
-        allowMemoryStorage: true, allowPersonalInfoExtraction: true,
-        allowPreferenceTracking: true, allowSearchHistoryReference: true,
-        sensitiveTopics: []
-      }
-    };
+  collection() {
+    return mongo.collection(COLLECTIONS.USER_MEMORIES);
   }
 
   async getUserMemory(userId) {
     try {
-      const cached = this.memoryCache.get(userId);
-      if (cached && (Date.now() - cached.timestamp < MEMORY_CACHE_EXPIRY_MS)) {
-        return cached.data;
-      }
+      return await this.cache.wrap(userId, async () => {
+        const [doc, personalization] = await Promise.all([
+          this.collection().findOne({ userId }),
+          ProfileDB.getPersonalization(userId),
+        ]);
+        const memory = fromDocument(userId, doc);
 
-      const collection = await this.getMemoryCollection();
-      let memory = await collection.findOne({ userId });
-
-      if (!memory) {
-        memory = this.getDefaultMemoryStructure(userId);
-        await collection.insertOne(this._encryptPII(memory));
-      } else {
-        memory = this._decryptPII(memory);
-      }
-
-      const mariaPersonalization = await this._getMariaPersonalization(userId);
-      const mongoUpdatedAt = toTimestamp(memory?.lastUpdated || memory?.createdAt);
-      const mariaUpdatedAt = toTimestamp(mariaPersonalization?.updatedAt);
-      const useMariaOverride = mariaUpdatedAt > mongoUpdatedAt;
-
-      if (useMariaOverride) {
-        memory.personalInfo.occupation = mariaPersonalization.personalInfo.occupation ?? memory.personalInfo.occupation;
-        memory.personalInfo.customInstructions = mariaPersonalization.personalInfo.customInstructions ?? memory.personalInfo.customInstructions;
-      }
-
-      const mongoSearchPref = coerceBoolean(memory?.privacy?.allowSearchHistoryReference, true);
-      const mongoStoragePref = coerceBoolean(memory?.privacy?.allowMemoryStorage, true);
-      const mariaSearchPref = coerceBoolean(mariaPersonalization?.privacy?.allowSearchHistoryReference);
-      const mariaStoragePref = coerceBoolean(mariaPersonalization?.privacy?.allowMemoryStorage);
-
-      memory.privacy.allowSearchHistoryReference = (useMariaOverride && mariaSearchPref !== undefined)
-        ? mariaSearchPref
-        : mongoSearchPref;
-      memory.privacy.allowMemoryStorage = (useMariaOverride && mariaStoragePref !== undefined)
-        ? mariaStoragePref
-        : mongoStoragePref;
-
-      this.memoryCache.set(userId, { data: memory, timestamp: Date.now() });
-      return memory;
+        for (const field of PERSONALIZATION_FIELDS) {
+          if (personalization?.personalInfo?.[field] !== undefined) {
+            memory.personalInfo[field] = personalization.personalInfo[field];
+          }
+        }
+        for (const field of PRIVACY_FIELDS) {
+          memory.privacy[field] = coerceBoolean(personalization?.privacy?.[field], coerceBoolean(memory.privacy[field], true));
+        }
+        return memory;
+      });
     } catch (error) {
       logger.error('memory_service', `Error getting user memory for ${userId}:`, error);
-      return this.getDefaultMemoryStructure(userId);
+      return defaultMemory(userId);
     }
   }
 
+  /**
+   * Set dotted fields (`personalInfo.x`, `privacy.y`). Personalization fields
+   * are also written to MariaDB so the dashboard sees them.
+   */
   async updateUserMemory(userId, updates) {
     try {
-      const collection = await this.getMemoryCollection();
-
-      const encryptedUpdates = { ...updates };
-      for (const key of Object.keys(encryptedUpdates)) {
-        const piiField = this.sensitiveFields.find(f => key === `personalInfo.${f}` || key === f);
-        if (piiField && typeof encryptedUpdates[key] === 'string') {
-          encryptedUpdates[key] = CryptoUtils.encrypt(encryptedUpdates[key]);
-        }
-      }
-
-      await collection.updateOne(
-        { userId },
-        { $set: { ...encryptedUpdates, lastUpdated: new Date() } },
-        { upsert: true }
-      );
-
+      const set = { lastUpdated: new Date() };
       const mariaUpdates = { personalInfo: {}, privacy: {} };
-      if (Object.prototype.hasOwnProperty.call(updates, 'personalInfo.occupation')) {
-        mariaUpdates.personalInfo.occupation = updates['personalInfo.occupation'];
-      }
-      if (Object.prototype.hasOwnProperty.call(updates, 'personalInfo.customInstructions')) {
-        mariaUpdates.personalInfo.customInstructions = updates['personalInfo.customInstructions'];
-      }
-      if (Object.prototype.hasOwnProperty.call(updates, 'privacy.allowSearchHistoryReference')) {
-        mariaUpdates.privacy.allowSearchHistoryReference = updates['privacy.allowSearchHistoryReference'];
-      }
-      if (Object.prototype.hasOwnProperty.call(updates, 'privacy.allowMemoryStorage')) {
-        mariaUpdates.privacy.allowMemoryStorage = updates['privacy.allowMemoryStorage'];
+
+      for (const [key, value] of Object.entries(updates)) {
+        set[key] = encryptIfSensitive(key, value);
+        const [section, field] = key.split('.');
+        if (section === 'personalInfo' && PERSONALIZATION_FIELDS.includes(field)) mariaUpdates.personalInfo[field] = value;
+        if (section === 'privacy' && PRIVACY_FIELDS.includes(field)) mariaUpdates.privacy[field] = value;
       }
 
-      if (Object.keys(mariaUpdates.personalInfo).length > 0 || Object.keys(mariaUpdates.privacy).length > 0) {
-        await this._saveMariaPersonalization(userId, mariaUpdates);
+      await this.collection().updateOne({ userId }, { $set: set }, { upsert: true });
+      if (Object.keys(mariaUpdates.personalInfo).length || Object.keys(mariaUpdates.privacy).length) {
+        await ProfileDB.mergePersonalization(userId, mariaUpdates);
       }
-
-      this.memoryCache.delete(userId);
       return true;
     } catch (error) {
       logger.error('memory_service', `Error updating user memory for ${userId}:`, error);
       return false;
+    } finally {
+      this.cache.delete(userId);
     }
   }
 
   async updatePrivacySettings(userId, privacySettings) {
-    try {
-      const updates = {};
-      const mariaPrivacyUpdates = {};
-      for (const [key, value] of Object.entries(privacySettings)) {
-        const normalized = coerceBoolean(value, true);
-        updates[`privacy.${key}`] = normalized;
-        mariaPrivacyUpdates[key] = normalized;
-      }
-
-      const mongoUpdated = await this.updateUserMemory(userId, updates);
-      if (mongoUpdated) return true;
-
-      const mariaUpdated = await this._saveMariaPersonalization(userId, { privacy: mariaPrivacyUpdates });
-      if (mariaUpdated) {
-        this.memoryCache.delete(userId);
-      }
-
-      return mariaUpdated;
-    } catch (error) {
-      logger.error('memory_service', `Error updating privacy settings for ${userId}:`, error);
-      return false;
+    const updates = {};
+    for (const [key, value] of Object.entries(privacySettings)) {
+      updates[`privacy.${key}`] = coerceBoolean(value, true);
     }
+    return this.updateUserMemory(userId, updates);
   }
 
-  async addMemory(userId, memoryData) {
+  /** Memory block injected into the system prompt for this turn ('' when nothing to add). */
+  buildMemoryContext(memory, currentMessage = '') {
+    if (!memory || memory.privacy.allowSearchHistoryReference === false) return '';
+
+    const parts = [];
+    const name = memory.personalInfo.nickname || memory.personalInfo.name;
+    if (name) parts.push(`Name: ${name}`);
+    if (memory.personalInfo.occupation) parts.push(`Occupation: ${memory.personalInfo.occupation}`);
+
+    const { likes = [], dislikes = [], hobbies = [] } = memory.preferences;
+    if (likes.length) parts.push(`Likes: ${likes.join(', ')}`);
+    if (dislikes.length) parts.push(`Dislikes: ${dislikes.join(', ')}`);
+    if (hobbies.length) parts.push(`Hobbies: ${hobbies.join(', ')}`);
+    if (memory.currentContext.activeGoals?.length) parts.push(`Current goals: ${memory.currentContext.activeGoals.join(', ')}`);
+
+    const relevant = this.rankMemories(memory.memories, currentMessage).slice(0, 5);
+    if (relevant.length) parts.push(`Things the user told you before:\n${relevant.map((m) => `- ${m.content}`).join('\n')}`);
+
+    return parts.length ? `[What you remember about this user]\n${parts.join('\n')}` : '';
+  }
+
+  /** Memories sorted by importance, keyword overlap with the message and recency. */
+  rankMemories(memories = [], currentMessage = '') {
+    const keywords = currentMessage.toLowerCase().split(/\s+/).filter((word) => word.length > 3);
+    const now = Date.now();
+
+    return memories
+      .map((memory) => {
+        const content = String(memory.content || '').toLowerCase();
+        const tags = (memory.tags || []).map((tag) => String(tag).toLowerCase());
+        const daysAgo = (now - new Date(memory.timestamp).getTime()) / 86400000;
+        const score = (memory.importance || 5)
+          + keywords.filter((keyword) => content.includes(keyword)).length * 2
+          + keywords.filter((keyword) => tags.some((tag) => tag.includes(keyword) || keyword.includes(tag))).length * 3
+          + (daysAgo < 7 ? 2 : daysAgo < 30 ? 1 : 0);
+        return { ...memory, score };
+      })
+      .sort((a, b) => b.score - a.score);
+  }
+
+  async addMemory(userId, { content, category = 'fact', importance = 5, source = 'manual', tags = [] }) {
+    const memory = await this.getUserMemory(userId);
+    if (memory.privacy.allowMemoryStorage === false) return false;
+
+    const normalized = content.trim().toLowerCase();
+    if (memory.memories.some((existing) => String(existing.content).trim().toLowerCase() === normalized)) return false;
+
     try {
-      const memory = await this.getUserMemory(userId);
-      if (!memory.privacy.allowMemoryStorage) return false;
-
-      const newMemory = {
-        id: `mem_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        content: memoryData.content,
-        category: memoryData.category || 'fact',
-        importance: memoryData.importance || 5,
-        timestamp: new Date(),
-        source: memoryData.source || 'manual',
-        tags: memoryData.tags || []
-      };
-
-      const collection = await this.getMemoryCollection();
-      const encryptedMemory = {
-        ...newMemory,
-        content: CryptoUtils.encrypt(newMemory.content)
-      };
-
-      await collection.updateOne(
+      await this.collection().updateOne(
         { userId },
-        { $push: { memories: encryptedMemory }, $set: { lastUpdated: new Date() } }
+        {
+          $push: {
+            memories: {
+              // Keep only the newest MAX_MEMORIES so the document cannot grow forever.
+              $each: [{
+                id: `mem_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`,
+                content: CryptoUtils.encrypt(content),
+                category: MEMORY_CATEGORIES.includes(category) ? category : 'fact',
+                importance: Math.min(10, Math.max(1, Math.trunc(Number(importance)) || 5)),
+                timestamp: new Date(),
+                source,
+                tags: Array.isArray(tags) ? tags.slice(0, 5).map(String) : [],
+              }],
+              $slice: -MAX_MEMORIES,
+            },
+          },
+          $set: { lastUpdated: new Date() },
+        },
+        { upsert: true }
       );
-      this.memoryCache.delete(userId);
       return true;
     } catch (error) {
       logger.error('memory_service', `Error adding memory for ${userId}:`, error);
       return false;
+    } finally {
+      this.cache.delete(userId);
     }
   }
 
+  /**
+   * Ask the model what is worth remembering from one exchange and store it.
+   * Runs after the reply was sent; never throws.
+   */
   async extractMemoryFromConversation(userId, userMessage, aiResponse) {
     try {
-      const memory = await this.getUserMemory(userId);
-      if (memory?.privacy?.allowMemoryStorage === false) return null;
-      if (!memory.privacy.allowPersonalInfoExtraction) return null;
+      if (String(userMessage || '').trim().length < MIN_EXTRACTION_MESSAGE_LENGTH) return null;
 
-      const extractionPrompt = prompts.memory.extraction
-        .replace('${userMessage}', userMessage)
-        .replace('${aiResponse}', aiResponse);
+      const memory = await this.getUserMemory(userId);
+      if (memory.privacy.allowMemoryStorage === false || memory.privacy.allowPersonalInfoExtraction === false) return null;
 
       const result = await AICore.processChatCompletion([
-        { role: 'system', content: prompts.system.main },
-        { role: 'user', content: extractionPrompt }
-      ], { max_tokens: MEMORY_EXTRACTION_MAX_TOKENS, temperature: MEMORY_EXTRACTION_TEMPERATURE });
+        { role: 'system', content: 'You extract user facts and reply with JSON only.' },
+        { role: 'user', content: AICore.renderTemplate(prompts.memory.extraction, { userMessage, aiResponse }) },
+      ], {
+        max_tokens: MEMORY_EXTRACTION_MAX_TOKENS,
+        temperature: MEMORY_EXTRACTION_TEMPERATURE,
+        timeoutMs: EXTRACTION_TIMEOUT_MS,
+      });
 
-      let extracted;
-      try {
-        const jsonMatch = result.content.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) return null;
-        extracted = JSON.parse(jsonMatch[0]);
-      } catch {
-        return null;
+      const extracted = parseExtraction(result.content);
+      if (!extracted) return null;
+
+      const set = {};
+      for (const field of EXTRACTABLE_PERSONAL_FIELDS) {
+        const value = safeText(extracted.personalInfo?.[field]);
+        if (value) set[`personalInfo.${field}`] = encryptIfSensitive(field, value);
       }
 
-      if (!extracted.extracted) return null;
-
-      const updates = {};
-
-      if (extracted.personalInfo) {
-        for (const [key, value] of Object.entries(extracted.personalInfo)) {
-          if (typeof value === 'string' && value.trim()) {
-            if (SecurityUtils.validateMemoryContent(value).isValid) {
-              updates[`personalInfo.${key}`] = SecurityUtils.sanitizeInput(value);
-            }
-          }
-        }
+      const addToSet = {};
+      for (const list of PREFERENCE_LISTS) {
+        const items = Array.isArray(extracted.preferences?.[list]) ? extracted.preferences[list] : [];
+        const safeItems = items.map(safeText).filter(Boolean).slice(0, 5);
+        if (safeItems.length) addToSet[`preferences.${list}`] = { $each: safeItems };
       }
 
-      if (extracted.preferences) {
-        for (const [type, items] of Object.entries(extracted.preferences)) {
-          if (Array.isArray(items) && items.length > 0) {
-            const safeItems = items
-              .filter(item => typeof item === 'string' && SecurityUtils.validateMemoryContent(item).isValid)
-              .map(item => SecurityUtils.sanitizeInput(item));
-            if (safeItems.length > 0) {
-              updates[`preferences.${type}`] = safeItems;
-            }
-          }
-        }
+      if (Object.keys(set).length || Object.keys(addToSet).length) {
+        await this.collection().updateOne(
+          { userId },
+          { $set: { ...set, lastUpdated: new Date() }, ...(Object.keys(addToSet).length ? { $addToSet: addToSet } : {}) },
+          { upsert: true }
+        );
+        await this.trimPreferences(userId, Object.keys(addToSet));
+        this.cache.delete(userId);
       }
 
-      if (Object.keys(updates).length > 0) {
-        await this.updateUserMemory(userId, updates);
-      }
-
-      if (extracted.memory?.content) {
-        const validation = SecurityUtils.validateMemoryContent(extracted.memory.content);
-        if (validation.isValid) {
-          extracted.memory.content = SecurityUtils.sanitizeInput(extracted.memory.content);
-          await this.addMemory(userId, { ...extracted.memory, source: 'auto-extracted' });
-        } else {
-          logger.warn('memory_service', `Memory poisoning prevented. Extracted content rejected: ${validation.reason}`);
-        }
+      const memoryText = safeText(extracted.memory?.content);
+      if (memoryText) {
+        await this.addMemory(userId, { ...extracted.memory, content: memoryText, source: 'auto-extracted' });
+      } else if (extracted.memory?.content) {
+        logger.warn('memory_service', 'Extracted memory rejected by content validation');
       }
 
       return extracted;
     } catch (error) {
-      logger.error('memory_service', `Error extracting memory for ${userId}:`, error);
+      logger.warn('memory_service', `Memory extraction skipped for ${userId}: ${error.message}`);
       return null;
     }
   }
 
-  async getRelevantMemories(userId, currentMessage, limit = 5) {
-    try {
-      const memory = await this.getUserMemory(userId);
-      if (!memory.memories?.length) return [];
-
-      const keywords = currentMessage.toLowerCase().split(/\s+/).filter(w => w.length > 3);
-
-      const scored = memory.memories.map(mem => {
-        let score = mem.importance || 5;
-
-        if (mem.tags?.length) {
-          score += mem.tags.filter(tag =>
-            keywords.some(kw => tag.toLowerCase().includes(kw) || kw.includes(tag.toLowerCase()))
-          ).length * 3;
-        }
-
-        const contentLower = mem.content.toLowerCase();
-        score += keywords.filter(kw => contentLower.includes(kw)).length * 2;
-
-        const daysSince = (Date.now() - new Date(mem.timestamp).getTime()) / 86400000;
-        if (daysSince < 7) score += 2;
-        else if (daysSince < 30) score += 1;
-
-        return { ...mem, score };
-      });
-
-      return scored.sort((a, b) => b.score - a.score).slice(0, limit);
-    } catch (error) {
-      logger.error('memory_service', `Error getting relevant memories for ${userId}:`, error);
-      return [];
-    }
+  /** Keep preference lists short: drop the oldest items beyond the cap. */
+  async trimPreferences(userId, paths) {
+    if (!paths.length) return;
+    const slice = Object.fromEntries(paths.map((path) => [path, { $each: [], $slice: -MAX_PREFERENCE_ITEMS }]));
+    await this.collection().updateOne({ userId }, { $push: slice });
   }
 
-  async buildMemoryContext(userId, currentMessage) {
+  /** Count a message. Updates the cached copy instead of dropping it. */
+  async recordInteraction(userId) {
+    const now = new Date();
     try {
-      const memory = await this.getUserMemory(userId);
-
-      const relevantMemories = await this.getRelevantMemories(userId, currentMessage);
-      const parts = [];
-
-      const name = memory.personalInfo.nickname || memory.personalInfo.name;
-      if (name) parts.push(`[User's name: ${name}]`);
-      if (memory.personalInfo.occupation) parts.push(`[User's occupation: ${memory.personalInfo.occupation}]`);
-
-      const prefParts = [];
-      if (memory.preferences.likes.length) prefParts.push(`Likes: ${memory.preferences.likes.join(', ')}`);
-      if (memory.preferences.dislikes.length) prefParts.push(`Dislikes: ${memory.preferences.dislikes.join(', ')}`);
-      if (memory.preferences.hobbies.length) prefParts.push(`Hobbies: ${memory.preferences.hobbies.join(', ')}`);
-      if (prefParts.length) parts.push(`[User preferences: ${prefParts.join(' | ')}]`);
-
-      if (relevantMemories.length) {
-        const memList = relevantMemories.map((m, i) => `${i + 1}. ${m.content}`).join('\n');
-        parts.push(`[Important memories about user:\n${memList}\n]`);
-      }
-
-      if (memory.currentContext.activeGoals.length) {
-        parts.push(`[User's current goals: ${memory.currentContext.activeGoals.join(', ')}]`);
-      }
-
-      if (!parts.length) return '';
-      return `\n===== USER MEMORY CONTEXT =====\n${parts.join('\n')}\n===== END MEMORY CONTEXT =====\n\n`;
-    } catch (error) {
-      logger.error('memory_service', `Error building memory context for ${userId}:`, error);
-      return '';
-    }
-  }
-
-  async updateInteractionStats(userId, topic = null) {
-    try {
-      await this.getUserMemory(userId);
-
-      const incUpdates = {
-        'interactionStats.totalMessages': 1
-      };
-      if (topic) {
-        incUpdates[`interactionStats.favoriteTopics.${topic}`] = 1;
-      }
-
-      const collection = await this.getMemoryCollection();
-      await collection.updateOne(
+      await this.collection().updateOne(
         { userId },
-        {
-          $inc: incUpdates,
-          $set: {
-            'interactionStats.lastInteraction': new Date(),
-            lastUpdated: new Date()
-          }
-        }
+        { $inc: { 'interactionStats.totalMessages': 1 }, $set: { 'interactionStats.lastInteraction': now } },
+        { upsert: true }
       );
-      this.memoryCache.delete(userId);
+      const cached = this.cache.get(userId);
+      if (cached) {
+        cached.interactionStats.totalMessages += 1;
+        cached.interactionStats.lastInteraction = now;
+      }
     } catch (error) {
       logger.error('memory_service', `Error updating interaction stats for ${userId}:`, error);
     }
   }
 
-  async getMemorySummary(userId) {
-    try {
-      const memory = await this.getUserMemory(userId);
-      return {
-        personalInfo: memory.personalInfo,
-        preferences: memory.preferences,
-        totalMemories: memory.memories.length,
-        importantMemories: memory.memories
-          .filter(m => m.importance >= 7)
-          .sort((a, b) => b.importance - a.importance)
-          .slice(0, 10),
-        interactionStats: memory.interactionStats,
-        currentContext: memory.currentContext
-      };
-    } catch (error) {
-      logger.error('memory_service', `Error getting memory summary for ${userId}:`, error);
-      return null;
-    }
-  }
-
-  async deleteMemory(userId, memoryId) {
-    try {
-      const collection = await this.getMemoryCollection();
-      await collection.updateOne(
-        { userId },
-        { $pull: { memories: { id: memoryId } }, $set: { lastUpdated: new Date() } }
-      );
-      this.memoryCache.delete(userId);
-      return true;
-    } catch (error) {
-      logger.error('memory_service', `Error deleting memory for ${userId}:`, error);
-      return false;
-    }
-  }
-
   async clearUserMemories(userId) {
     try {
-      const collection = await this.getMemoryCollection();
-      await collection.deleteOne({ userId });
-      await this._saveMariaPersonalization(userId, {
-        personalInfo: {
-          occupation: null,
-          customInstructions: null,
-        },
-        privacy: {
-          allowSearchHistoryReference: true,
-          allowMemoryStorage: true,
-        },
+      await this.collection().deleteOne({ userId });
+      await ProfileDB.mergePersonalization(userId, {
+        personalInfo: { occupation: null, customInstructions: null },
+        privacy: { allowSearchHistoryReference: true, allowMemoryStorage: true },
       });
-      this.memoryCache.delete(userId);
       return true;
     } catch (error) {
       logger.error('memory_service', `Error clearing memories for ${userId}:`, error);
       return false;
+    } finally {
+      this.cache.delete(userId);
     }
   }
-
 }
 
 module.exports = new MemoryService();
-
+module.exports.parseExtraction = parseExtraction;
+module.exports.fromDocument = fromDocument;

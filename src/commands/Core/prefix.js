@@ -1,5 +1,5 @@
 const {SlashCommandBuilder, PermissionFlagsBits, MessageFlags} = require('discord.js');
-const PrefixDB = require('../../services/database/PrefixDB');
+const PrefixDB = require('../../services/database/maria/PrefixDB');
 const { DEFAULT_PREFIX } = require('../../config/constants');
 const { COLORS } = require('../../utils/discord/embedUtils');
 const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');

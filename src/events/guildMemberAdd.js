@@ -1,6 +1,6 @@
 const { Events } = require("discord.js");
+const { getCachedGuildSettings } = require('../utils/guild/guildSettings.js');
 const logger = require("../utils/core/logger");
-const { getCachedGuildSettings } = require('../utils/guild/guildLocale.js');
 
 async function handleGuildMemberAdd(member) {
     try {

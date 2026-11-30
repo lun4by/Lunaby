@@ -1,11 +1,12 @@
+const PrefixDB = require('../services/database/maria/PrefixDB');
 const { bindTranslator } = require('../handlers/commands/commandGuards');
+const { getCachedGuildSettings } = require('../utils/guild/guildSettings.js');
 const {
   notifyBlacklistedGuildAndLeave,
   notifyBlacklistedUser,
   shouldBlockGuild,
   shouldBlockUser,
 } = require('../utils/discord/blacklistUtils');
-const { getCachedGuildSettings } = require('../utils/guild/guildLocale.js');
 
 const DEFAULT_LOCALE = 'vi';
 
@@ -42,6 +43,13 @@ async function resolveMessageContext(message) {
   };
 }
 
+/** Whether the message is addressed to the bot (mention or command prefix). */
+async function isAddressedToBot(message) {
+  if (message.mentions.users.has(message.client.user.id)) return true;
+  const prefix = await PrefixDB.resolvePrefix(message.author.id, message.guildId);
+  return message.content.toLowerCase().startsWith(prefix.toLowerCase());
+}
+
 async function ensureMessageAllowed(message, context) {
   if (context.blockedGuild) {
     await notifyBlacklistedGuildAndLeave(message.guild, context.blockedGuild.reason);
@@ -49,7 +57,11 @@ async function ensureMessageAllowed(message, context) {
   }
 
   if (context.blockedUser) {
-    await notifyBlacklistedUser(message.author, context.blockedUser.reason);
+    // Ordinary chat of a blacklisted user is ignored silently; the DM is only
+    // sent when they actually try to use the bot.
+    if (await isAddressedToBot(message)) {
+      await notifyBlacklistedUser(message.author, context.blockedUser.reason);
+    }
     return false;
   }
 

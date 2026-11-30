@@ -1,67 +1,59 @@
-const MariaModDB = require('../database/MariaModDB');
+const LevelDB = require('../database/maria/LevelDB');
 const logger = require('../../utils/core/logger');
 
 const COOLDOWN_MS = 60000;
+const MAX_COOLDOWN_ENTRIES = 50000;
+
+/** Total XP needed to reach `level` (level 1 starts at 0). */
+function totalXPForLevel(level) {
+  return level <= 1 ? 0 : 150 * level * (level - 1);
+}
+
+/** XP needed to go from `level` to `level + 1`. */
+function xpToNextLevel(level) {
+  return 300 * level;
+}
+
+/** One level per gain at most, as before. */
+function levelAfterGain(xp, level) {
+  return xp >= totalXPForLevel(level + 1) ? level + 1 : level;
+}
 
 class XPService {
   constructor() {
+    // userId -> time the next XP gain is allowed. One map instead of a timer per user.
     this.cooldowns = new Map();
   }
 
-  isOnCooldown(userId) {
-    return this.cooldowns.has(userId);
+  isOnCooldown(userId, now = Date.now()) {
+    const until = this.cooldowns.get(userId);
+    if (until === undefined) return false;
+    if (until > now) return true;
+    this.cooldowns.delete(userId);
+    return false;
   }
 
-  addCooldown(userId) {
-    this.cooldowns.set(userId, Date.now());
-    const timer = setTimeout(() => this.cooldowns.delete(userId), COOLDOWN_MS);
-    timer.unref?.();
-  }
-
-  calculateLevelCap(level) {
-    return 150 * (level * 2);
-  }
-
-  calculateTotalXPForLevel(level) {
-    if (level <= 1) return 0;
-    return 150 * level * (level - 1);
-  }
-
-  calculateCurrentLevelXP(totalXP, level) {
-    const previousLevelXP = this.calculateTotalXPForLevel(level);
-    return totalXP - previousLevelXP;
-  }
-
-  calculateMaxLevelXP(level) {
-    return 300 * level;
+  addCooldown(userId, now = Date.now()) {
+    if (this.cooldowns.size >= MAX_COOLDOWN_ENTRIES) {
+      for (const [id, until] of this.cooldowns) {
+        if (until <= now) this.cooldowns.delete(id);
+      }
+    }
+    this.cooldowns.set(userId, now + COOLDOWN_MS);
   }
 
   async addXP(message) {
+    if (message.author.bot || !message.guild) return null;
+    if (message.content.startsWith('!') || message.content.startsWith('/')) return null;
+    if (this.isOnCooldown(message.author.id)) return null;
+
+    // Set before the write so a burst of messages cannot double-count.
+    this.addCooldown(message.author.id);
+    const xpGained = Math.floor(Math.random() * 10) + 15;
+
     try {
-      if (message.author.bot) return null;
-      if (message.content.startsWith('!') || message.content.startsWith('/')) return null;
-      if (this.isOnCooldown(message.author.id)) return null;
-
-      const currentXP = await MariaModDB.getUserXP(message.guild.id, message.author.id);
-      
-      const xpGained = Math.floor(Math.random() * 10) + 15;
-      const previousLevel = currentXP.level;
-      const newXP = currentXP.xp + xpGained;
-
-      const nextLevelXP = this.calculateTotalXPForLevel(previousLevel + 1);
-      let leveledUp = false;
-      let newLevel = previousLevel;
-      
-      if (newXP >= nextLevelXP) {
-        newLevel++;
-        leveledUp = true;
-      }
-
-      await MariaModDB.setUserXP(message.guild.id, message.author.id, newXP, newLevel);
-      
-      this.addCooldown(message.author.id);
-
-      return { xpAdded: true, xpGained, totalXP: newXP, level: newLevel, leveledUp, previousLevel };
+      const { xp, level, previousLevel } = await LevelDB.addXP(message.guild.id, message.author.id, xpGained, levelAfterGain);
+      return { xpAdded: true, xpGained, totalXP: xp, level, leveledUp: level > previousLevel, previousLevel };
     } catch (error) {
       logger.error('xp', 'Error while adding XP:', error);
       return null;
@@ -69,41 +61,28 @@ class XPService {
   }
 
   async getUserXP(guildId, userId) {
-    try {
-      const serverXP = await MariaModDB.getUserXP(guildId, userId);
+    const { xp, level } = await LevelDB.getUserXP(guildId, userId);
+    const currentLevelXP = xp - totalXPForLevel(level);
+    const maxLevelXP = xpToNextLevel(level);
 
-      const currentLevelXP = this.calculateCurrentLevelXP(serverXP.xp, serverXP.level);
-      const maxLevelXP = this.calculateMaxLevelXP(serverXP.level);
-
-      return {
-        xp: serverXP.xp,
-        level: serverXP.level,
-        currentLevelXP, maxLevelXP,
-        percentage: Math.round((currentLevelXP / maxLevelXP) * 100)
-      };
-    } catch (error) {
-      logger.error('xp', 'Error while fetching XP information:', error);
-      return null;
-    }
+    return {
+      xp,
+      level,
+      currentLevelXP,
+      maxLevelXP,
+      percentage: Math.round((currentLevelXP / maxLevelXP) * 100),
+    };
   }
 
-  async getLeaderboard(guildId, limit = 10) {
-    try {
-      return await MariaModDB.getGuildLeaderboard(guildId, limit);
-    } catch (error) {
-      logger.error('xp', 'Error while fetching leaderboard:', error);
-      return [];
-    }
+  getLeaderboard(guildId, limit = 10) {
+    return LevelDB.getGuildLeaderboard(guildId, limit);
   }
 
-  async getUserRank(guildId, userId) {
-    try {
-        return await MariaModDB.getUserRank(guildId, userId);
-    } catch (error) {
-      logger.error('xp', 'Error while fetching rank:', error);
-      return 0;
-    }
+  getUserRank(guildId, userId) {
+    return LevelDB.getUserRank(guildId, userId);
   }
 }
 
 module.exports = new XPService();
+module.exports.totalXPForLevel = totalXPForLevel;
+module.exports.levelAfterGain = levelAfterGain;

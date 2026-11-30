@@ -1,5 +1,5 @@
 const {SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags} = require('discord.js');
-const MariaModDB = require('../../services/database/MariaModDB.js');
+const LVoiceDB = require('../../services/database/maria/LVoiceDB');
 const { creatorChannels } = require('../../events/voiceStateUpdate.js');
 const emojis = require('../../config/emojis.js');
 const logger = require('../../utils/core/logger.js');
@@ -83,7 +83,7 @@ async function handleSetup(interaction) {
         || 'Tạo Phòng Riêng';
 
     // Kiểm tra xem đã thiết lập chưa
-    const existing = await MariaModDB.getLVoiceConfig(guild.id);
+    const existing = await LVoiceDB.getConfig(guild.id);
     if (existing) {
         return interaction.editReply({
             content: `${emojis.error} ${interaction.t('commands.lvoice.already_setup')}`,
@@ -113,7 +113,7 @@ async function handleSetup(interaction) {
             defaultBitrate: 64000,
         };
 
-        await MariaModDB.setLVoiceConfig(guild.id, config);
+        await LVoiceDB.setConfig(guild.id, config);
 
         // Cập nhật cache
         creatorChannels.set(creatorChannel.id, {
@@ -160,7 +160,7 @@ async function handleDisable(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const guild = interaction.guild;
-    const config = await MariaModDB.getLVoiceConfig(guild.id);
+    const config = await LVoiceDB.getConfig(guild.id);
 
     if (!config) {
         return interaction.editReply({
@@ -187,7 +187,7 @@ async function handleDisable(interaction) {
         creatorChannels.delete(config.creatorChannelId);
 
         // Xóa DB
-        await MariaModDB.deleteLVoiceConfig(guild.id);
+        await LVoiceDB.deleteConfig(guild.id);
 
         await interaction.editReply({
             content: `${emojis.success} ${interaction.t('commands.lvoice.disable_success')}`,
@@ -213,7 +213,7 @@ async function handleDisable(interaction) {
 
 async function handleConfig(interaction) {
     const guild = interaction.guild;
-    const config = await MariaModDB.getLVoiceConfig(guild.id);
+    const config = await LVoiceDB.getConfig(guild.id);
 
     if (!config) {
         return interaction.reply({

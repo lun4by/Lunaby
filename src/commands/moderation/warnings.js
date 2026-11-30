@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
-const MariaModDB = require('../../services/database/MariaModDB.js');
+const ModerationDB = require('../../services/database/maria/ModerationDB');
 const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand.js');
 const logger = require('../../utils/core/logger.js');
 const emojis = require('../../config/emojis.js');
@@ -36,7 +36,7 @@ module.exports = {
 
         try {
             const dateLocale = interaction.t('commands.moderation_common.datetime_locale');
-            const warnings = await MariaModDB.getWarnings(
+            const warnings = await ModerationDB.getWarnings(
                 interaction.guild.id,
                 targetUser.id
             );

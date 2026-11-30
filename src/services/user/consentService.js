@@ -1,14 +1,16 @@
 const { ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
-const mariaClient = require('../database/mariaClient');
+const ConsentDB = require('../database/maria/ConsentDB');
 const logger = require('../../utils/core/logger.js');
 const { handlePermissionError, sendEmbedWithFallback, isMissingPermissionError } = require('../../utils/discord/permissionUtils');
+const TtlCache = require('../../utils/core/ttlCache');
 
 const { createContainer } = require('../../utils/discord/builderFactory');
 const CONSENT_CACHE_TTL_MS = 10 * 60 * 1000;
 
 class ConsentService {
   constructor() {
-    this.consentCache = new Map();
+    // Only "consented" is cached: someone who has not consented yet may accept at any moment.
+    this.consentCache = new TtlCache(CONSENT_CACHE_TTL_MS);
   }
 
   clearCache(userId = null) {
@@ -20,17 +22,11 @@ class ConsentService {
   }
 
   async hasUserConsented(userId) {
-    const cached = this.consentCache.get(userId);
-    if (cached && Date.now() - cached.ts < CONSENT_CACHE_TTL_MS) {
-      return cached.consented;
-    }
+    if (this.consentCache.has(userId)) return true;
 
     try {
-      const rows = await mariaClient.query('SELECT consented FROM user_consents WHERE user_id = ? LIMIT 1', [userId]);
-      const consented = rows.length > 0 ? Boolean(rows[0].consented) : false;
-      if (consented) {
-        this.consentCache.set(userId, { consented: true, ts: Date.now() });
-      }
+      const consented = await ConsentDB.hasConsented(userId);
+      if (consented) this.consentCache.set(userId, true);
       return consented;
     } catch (error) {
       logger.error('consent', `Error while checking consent for user ${userId}:`, error);
@@ -81,11 +77,6 @@ class ConsentService {
       );
 
     return { components: [consentContainer], flags: MessageFlags.IsComponentsV2 };
-  }
-
-  async sendConsentEmbed(interaction, user) {
-    const embedData = this.createConsentEmbed(user);
-    return await sendEmbedWithFallback(interaction, embedData, user.username, 'sendMessages', 'reply');
   }
 
   createConsentResultMessage(user, accentColor, title, description) {
@@ -167,15 +158,9 @@ class ConsentService {
 
   async updateUserConsent(userId, consented) {
     try {
-      await mariaClient.query(`
-        INSERT INTO user_consents (user_id, consented, version)
-        VALUES (?, ?, '1.0')
-        ON DUPLICATE KEY UPDATE 
-        consented = VALUES(consented),
-        version = VALUES(version)
-      `, [userId, consented]);
+      await ConsentDB.setConsent(userId, consented);
       if (consented) {
-        this.consentCache.set(userId, { consented: true, ts: Date.now() });
+        this.consentCache.set(userId, true);
       } else {
         this.consentCache.delete(userId);
       }

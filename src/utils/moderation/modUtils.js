@@ -1,46 +1,57 @@
-const MariaModDB = require("../../services/database/MariaModDB.js");
-const logger = require("../core/logger.js");
+const ModerationDB = require('../../services/database/maria/ModerationDB');
+const AICore = require('../../services/ai/AICore');
+const prompts = require('../../config/prompts');
+const logger = require('../core/logger');
 
 async function logModAction({ guildId, targetId, moderatorId, action, reason, duration, count }) {
-  try {
-    const success = await MariaModDB.addModLog(guildId, targetId, moderatorId, action, {
-      reason: reason || "Không có lý do",
-      duration: duration || null,
-      count: count || null,
-    });
-    if (!success) logger.error("moderation", "Failed to save moderation action to database");
-    return success;
-  } catch (error) {
-    logger.error("moderation", "Error while saving moderation action:", error);
-    throw error;
-  }
+  const success = await ModerationDB.addModLog(guildId, targetId, moderatorId, action, {
+    reason: reason || 'Không có lý do',
+    duration: duration || null,
+    count: count || null,
+  });
+  if (!success) logger.error('moderation', 'Failed to save moderation action to database');
+  return success;
 }
 
-async function getModLogs({ guildId, targetId = null, action = null, limit = 10 }) {
-  try {
-    return await MariaModDB.getModLogs({ guildId, targetId, action, limit });
-  } catch (error) {
-    logger.error("moderation", "Error while fetching moderation action list:", error);
-    throw error;
-  }
+/**
+ * Whether the person running the command may act on `targetMember`.
+ * Nobody acts on the server owner or on themselves; otherwise the actor's
+ * highest role must be above the target's. Unknown role positions deny.
+ */
+function canModerateMember(interaction, targetMember) {
+  const guild = interaction.guild;
+  const actor = interaction.member;
+  if (!guild || !actor || !targetMember) return false;
+  if (targetMember.id === guild.ownerId || targetMember.id === interaction.user.id) return false;
+  if (interaction.user.id === guild.ownerId) return true;
+
+  const actorPosition = actor.roles?.highest?.position;
+  const targetPosition = targetMember.roles?.highest?.position;
+  if (typeof actorPosition !== 'number' || typeof targetPosition !== 'number') return false;
+  return actorPosition > targetPosition;
+}
+
+/** Short AI-written message for a moderation action; null when the AI is unavailable. */
+function generateModMessage(interaction, promptKey, variables) {
+  const prompt = AICore.renderTemplate(prompts.moderation[promptKey], variables);
+  return AICore.getOneTimeCompletion(prompt, { language: interaction.t?.('system.lang_name') });
 }
 
 function formatDuration(minutes) {
-  if (minutes < 60) {
-    return `${minutes} phút`;
-  } else if (minutes < 1440) {
+  if (minutes < 60) return `${minutes} phút`;
+  if (minutes < 1440) {
     const hours = Math.floor(minutes / 60);
     const mins = minutes % 60;
-    return `${hours} giờ${mins > 0 ? ` ${mins} phút` : ""}`;
-  } else {
-    const days = Math.floor(minutes / 1440);
-    const hours = Math.floor((minutes % 1440) / 60);
-    return `${days} ngày${hours > 0 ? ` ${hours} giờ` : ""}`;
+    return `${hours} giờ${mins > 0 ? ` ${mins} phút` : ''}`;
   }
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  return `${days} ngày${hours > 0 ? ` ${hours} giờ` : ''}`;
 }
 
 module.exports = {
   logModAction,
-  getModLogs,
+  canModerateMember,
+  generateModMessage,
   formatDuration,
 };

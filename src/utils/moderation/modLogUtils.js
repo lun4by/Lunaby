@@ -1,11 +1,11 @@
-const MariaModDB = require('../../services/database/MariaModDB.js');
+const ModerationDB = require('../../services/database/maria/ModerationDB');
 const logger = require("../core/logger.js");
 const { createEmbed } = require('../discord/builderFactory');
 const FALLBACK_CHANNEL_NAMES = ["mod-logs", "mod-chat", "admin", "bot-logs"];
 
 async function getModLogChannel(guild, isModAction = true) {
   try {
-    const logSettings = await MariaModDB.getSettings(guild.id);
+    const logSettings = await ModerationDB.getSettings(guild.id);
 
     if (logSettings?.logChannelId) {
       const shouldLog = isModAction ? logSettings.modActionLogs !== false : logSettings.monitorLogs !== false;

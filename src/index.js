@@ -27,10 +27,12 @@ const client = new Client({
 		return enabled ? GatewayIntentBits[name] : 0;
 	}).filter((intent) => intent !== 0),
 	partials: [Partials.Channel, Partials.Message, Partials.Reaction],
+	// AI replies and user-provided text (welcome messages, reasons) must never
+	// ping @everyone/@here or roles. Users can still be mentioned.
+	allowedMentions: { parse: ["users"], repliedUser: true },
 });
 
 client.commands = new Collection();
-client.features = ["EXPERIENCE_POINTS"];
 
 setupGuildEvents(client);
 setupInteractionCreateEvent(client);

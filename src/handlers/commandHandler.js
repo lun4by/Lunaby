@@ -1,25 +1,12 @@
 const { MessageFlags } = require('discord.js');
 const logger = require('../utils/core/logger.js');
 const emojis = require('../config/emojis');
-const {
-  ensureCommandCooldown,
-  ensureCommandEnabledInChannel,
-  ensureMemberPermissions,
-  ensureUserConsent,
-  getCommandCooldownSeconds,
-  getRequiredMemberPermissions,
-  resolveCommandAccess,
-  resolveCommandLocale,
-  setCommandCooldown,
-} = require('./commands/commandGuards');
-const {
-  getCommandByName,
-  getCommandsJson,
-  loadCommands,
-} = require('./commands/commandRegistry');
+const { checkCommandAccess, resolveCommandLocale, setCommandCooldown } = require('./commands/commandGuards');
+const { getCommandByName, getCommandsJson, loadCommands } = require('./commands/commandRegistry');
 const CommandNoticeService = require('../services/system/CommandNoticeService');
 
-const handleCommand = async (interaction, client) => {
+/** Run a slash command after the shared access checks. */
+async function handleCommand(interaction, client) {
   if (!client.commands.size) {
     logger.warn('command', 'Commands not loaded, reloading...');
     loadCommands(client);
@@ -31,100 +18,54 @@ const handleCommand = async (interaction, client) => {
     return;
   }
 
+  const commandName = command.data?.name || interaction.commandName;
+
   try {
-    logger.info(
-      'command',
-      `Handling /${interaction.commandName} | user=${interaction.user?.tag} (${interaction.user?.id}) | guild=${interaction.guild?.name || 'DM'} (${interaction.guildId || 'DM'}) | channel=${interaction.channel?.name || 'N/A'} (${interaction.channelId || 'N/A'})`,
-    );
-
     const locale = await resolveCommandLocale(interaction, interaction.guildId);
-    if (interaction.guildId) {
-      logger.info('command', `Guild locale resolved for /${interaction.commandName}: ${locale}`);
-    }
-    logger.info('command', `Effective locale for /${interaction.commandName}: ${locale}`);
-
     logger.info(
       'command_usage',
-      `[slash] [Server: ${interaction.guild?.name || 'DM'}] [Channel: ${interaction.channel?.name || 'N/A'}] User ${interaction.user.tag} (${interaction.user.id}) used: /${interaction.commandName}`,
+      `[slash] [Server: ${interaction.guild?.name || 'DM'}] [Channel: ${interaction.channel?.name || 'N/A'}] `
+      + `User ${interaction.user.tag} (${interaction.user.id}) used: /${commandName} (locale ${locale})`,
     );
 
-    const { userRole, isPrivileged } = await resolveCommandAccess(interaction.user.id);
-    logger.info('command', `Role resolved for ${interaction.user.id}: ${userRole}`);
-
-    const commandName = command.data?.name || interaction.commandName;
-    const deny = (message) => interaction.reply({ content: `${emojis.error} ${message}`, flags: MessageFlags.Ephemeral });
-
-    if (!(await ensureCommandEnabledInChannel({
+    const access = await checkCommandAccess({
+      target: interaction,
+      command,
+      commandName,
+      user: interaction.user,
+      member: interaction.member,
       guildId: interaction.guildId,
       channelId: interaction.channelId,
-      commandName,
-      deny: () => deny(interaction.t('system.command_disabled_in_channel')),
-    }))) {
-      return;
-    }
-
-    if (command.prefix?.adminOnly && !isPrivileged) {
-      await deny(interaction.t('system.no_permission'));
-      return;
-    }
-
-    if (!(await ensureMemberPermissions({
-      member: interaction.member,
-      requiredPermissions: getRequiredMemberPermissions(command),
-      deny: () => deny(interaction.t('system.missing_server_permissions')),
-    }))) {
-      return;
-    }
-
-    const cooldownSeconds = getCommandCooldownSeconds(command);
-    if (!(await ensureCommandCooldown({
-      userId: interaction.user.id,
-      commandName,
-      cooldownSeconds,
-      isPrivileged,
-      deny: async ({ remaining, expiresAtUnix }) => {
-        await interaction.reply({
-          content: interaction.t('system.cooldown_wait', { expiresAtUnix }),
-          flags: MessageFlags.Ephemeral,
-        });
-        setTimeout(() => interaction.deleteReply().catch(() => { }), remaining * 1000);
+      deny: async (reasonKey, info) => {
+        if (reasonKey === 'system.cooldown_wait') {
+          await interaction.reply({ content: interaction.t(reasonKey, info), flags: MessageFlags.Ephemeral });
+          setTimeout(() => interaction.deleteReply().catch(() => { }), info.remaining * 1000);
+          return;
+        }
+        await interaction.reply({ content: `${emojis.error} ${interaction.t(reasonKey)}`, flags: MessageFlags.Ephemeral });
       },
-    }))) {
-      return;
-    }
+    });
+    if (!access) return;
 
-    if (!(await ensureUserConsent(interaction, interaction.user))) {
-      return;
-    }
-
-    logger.info('command', `Executing handler for /${interaction.commandName}`);
     await command.execute(interaction);
-
-    setCommandCooldown(interaction.user.id, commandName, cooldownSeconds);
+    setCommandCooldown(interaction.user.id, commandName, access.cooldownSeconds);
     await CommandNoticeService.appendActiveNotice(interaction);
   } catch (error) {
     logger.error(
       'command',
-      `Error executing command ${interaction.commandName} | replied=${interaction.replied} | deferred=${interaction.deferred} | localeBound=${typeof interaction.t === 'function'}`,
-      {
-        userId: interaction.user?.id,
-        userTag: interaction.user?.tag,
-        guildId: interaction.guildId,
-        guildName: interaction.guild?.name,
-        channelId: interaction.channelId,
-        channelName: interaction.channel?.name,
-        commandName: interaction.commandName,
-      },
+      `Error executing command ${commandName} | replied=${interaction.replied} | deferred=${interaction.deferred}`,
+      { userId: interaction.user?.id, guildId: interaction.guildId, channelId: interaction.channelId },
       error,
     );
 
-    const errPayload = { content: `${emojis.error} ${interaction.t('system.command_execution_failed')}`, flags: MessageFlags.Ephemeral };
-    const respond = interaction.replied || interaction.deferred
-      ? interaction.followUp(errPayload)
-      : interaction.reply(errPayload);
+    const message = typeof interaction.t === 'function'
+      ? interaction.t('system.command_execution_failed')
+      : 'Đã xảy ra lỗi khi thực hiện lệnh.';
+    const payload = { content: `${emojis.error} ${message}`, flags: MessageFlags.Ephemeral };
+    const respond = interaction.replied || interaction.deferred ? interaction.followUp(payload) : interaction.reply(payload);
     await respond.catch(() => { });
   }
-};
+}
 
 module.exports = {
   loadCommands,

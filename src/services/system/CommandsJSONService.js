@@ -136,27 +136,6 @@ class CommandsJSONService {
     return examples;
   }
 
-  async fileExists() {
-    try {
-      await fs.access(this.outputPath);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  async getFileInfo() {
-    try {
-      const stats = await fs.stat(this.outputPath);
-      return {
-        size: stats.size,
-        created: stats.birthtime,
-        modified: stats.mtime
-      };
-    } catch {
-      return null;
-    }
-  }
 }
 
 module.exports = new CommandsJSONService();

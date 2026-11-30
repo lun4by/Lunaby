@@ -1,5 +1,5 @@
 const {SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags} = require('discord.js');
-const MariaModDB = require('../../services/database/MariaModDB');
+const CommandToggleDB = require('../../services/database/maria/CommandToggleDB');
 const enabledUtil = require('../../utils/guild/enabledUtil');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis.js');
@@ -30,7 +30,7 @@ module.exports = {
             const commands = commandsStr.split(/[\s,]+/).map(c => c.trim()).filter(Boolean);
 
             if (commands.includes('all')) {
-                await MariaModDB.enableAllCommands(guildId, channelId);
+                await CommandToggleDB.enableAllCommands(guildId, channelId);
                 return interaction.reply({
                     content: `${emojis.success} ${interaction.t('commands.enable.all_success', { channelId })}`,
                     flags: MessageFlags.Ephemeral
@@ -42,7 +42,7 @@ module.exports = {
             for (const cmd of commands) {
                 if (interaction.client.commands.has(cmd)) {
                     if (cmd !== 'disable' && cmd !== 'enable') {
-                        await MariaModDB.enableCommand(guildId, channelId, cmd);
+                        await CommandToggleDB.enableCommand(guildId, channelId, cmd);
                         validCommands.push(cmd);
                     }
                 }

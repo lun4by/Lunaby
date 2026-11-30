@@ -1,5 +1,5 @@
 const {SlashCommandBuilder, PermissionFlagsBits, MessageFlags} = require('discord.js');
-const MariaModDB = require('../../services/database/MariaModDB.js');
+const ModerationDB = require('../../services/database/maria/ModerationDB');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis.js');
 const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
@@ -55,7 +55,7 @@ module.exports = {
 
         try {
             const dateLocale = interaction.t('commands.moderation_common.datetime_locale');
-            const logs = await MariaModDB.getModLogs({
+            const logs = await ModerationDB.getModLogs({
                 guildId: interaction.guild.id,
                 targetId: targetUser ? targetUser.id : null,
                 action: actionType,

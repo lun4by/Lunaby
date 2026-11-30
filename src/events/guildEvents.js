@@ -12,7 +12,7 @@ function setupGuildEvents(client) {
 
   client.on(Events.GuildCreate, async (guild) => {
     try {
-      await handleGuildJoin(guild, null);
+      await handleGuildJoin(guild);
     } catch (error) {
       logger.error('guild_event', `Error handling GuildCreate for ${guild.name}:`, error);
     }

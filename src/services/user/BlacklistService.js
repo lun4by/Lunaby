@@ -1,56 +1,56 @@
-const MariaBlacklistDB = require('../database/MariaBlacklistDB');
+const BlacklistDB = require('../database/maria/BlacklistDB');
+const TtlCache = require('../../utils/core/ttlCache');
 const logger = require('../../utils/core/logger');
 
+/**
+ * User and guild blacklist. Checked on every message and interaction, so
+ * results (including "not blacklisted") are cached for a minute per shard.
+ */
 class BlacklistService {
-  async isUserBlacklisted(userId) {
-    try {
-      return await MariaBlacklistDB.isUserBlacklisted(userId);
-    } catch (error) {
-      logger.error('blacklist_service', `Error while checking user blacklist ${userId}:`, error);
-      return null;
-    }
+  constructor() {
+    this.cache = new TtlCache(60 * 1000);
   }
 
-  async isGuildBlacklisted(guildId) {
-    try {
-      return await MariaBlacklistDB.isGuildBlacklisted(guildId);
-    } catch (error) {
-      logger.error('blacklist_service', `Error while checking guild blacklist ${guildId}:`, error);
-      return null;
-    }
+  async lookup(type, id) {
+    if (!id) return null;
+    return this.cache.wrap(`${type}:${id}`, async () => {
+      try {
+        return await BlacklistDB.find(type, id);
+      } catch (error) {
+        logger.error('blacklist_service', `Error while checking ${type} blacklist ${id}:`, error);
+        return null;
+      }
+    });
   }
 
-  async addUser(userId, reason = null, createdBy = null) {
-    const success = await MariaBlacklistDB.addUserBlacklist(userId, reason, createdBy);
-    if (!success) {
-      throw new Error('Không thể thêm user vào blacklist.');
+  isUserBlacklisted(userId) {
+    return this.lookup('user', userId);
+  }
+
+  isGuildBlacklisted(guildId) {
+    return this.lookup('guild', guildId);
+  }
+
+  async add(type, id, reason = null, createdBy = null) {
+    if (!(await BlacklistDB.add(type, id, reason, createdBy))) {
+      throw new Error(type === 'user' ? 'Không thể thêm user vào blacklist.' : 'Không thể thêm server vào blacklist.');
     }
+    this.cache.delete(`${type}:${id}`);
     return true;
   }
 
-  async removeUser(userId) {
-    return MariaBlacklistDB.removeUserBlacklist(userId);
+  async remove(type, id) {
+    const removed = await BlacklistDB.remove(type, id);
+    this.cache.delete(`${type}:${id}`);
+    return removed;
   }
 
-  async addGuild(guildId, reason = null, createdBy = null) {
-    const success = await MariaBlacklistDB.addGuildBlacklist(guildId, reason, createdBy);
-    if (!success) {
-      throw new Error('Không thể thêm server vào blacklist.');
-    }
-    return true;
-  }
-
-  async removeGuild(guildId) {
-    return MariaBlacklistDB.removeGuildBlacklist(guildId);
-  }
-
-  async getUsers(limit = 100) {
-    return MariaBlacklistDB.getUserBlacklist(limit);
-  }
-
-  async getGuilds(limit = 100) {
-    return MariaBlacklistDB.getGuildBlacklist(limit);
-  }
+  addUser(userId, reason, createdBy) { return this.add('user', userId, reason, createdBy); }
+  removeUser(userId) { return this.remove('user', userId); }
+  addGuild(guildId, reason, createdBy) { return this.add('guild', guildId, reason, createdBy); }
+  removeGuild(guildId) { return this.remove('guild', guildId); }
+  getUsers(limit = 100) { return BlacklistDB.list('user', limit); }
+  getGuilds(limit = 100) { return BlacklistDB.list('guild', limit); }
 }
 
 module.exports = new BlacklistService();
