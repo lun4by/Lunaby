@@ -105,3 +105,17 @@ test('cleanHistory drops a turn whose reply was only a leaked search plan', () =
   ]);
   assert.deepEqual(cleaned.map(m => m.content), ['trả lời lại đi']);
 });
+
+const { isRawToolCall } = require('../src/utils/text/historyCleaner');
+
+test('isRawToolCall flags printed search arguments, and cleanHistory drops that turn', () => {
+  const leaked = '{"query":"Nghịch Thủy Hàn cập nhật ngày 30/11/2026","time_range":"day","engines":["duckduckgo"],"language":"vi","max_results":10}';
+  assert.equal(isRawToolCall(leaked), true);
+  assert.equal(isRawToolCall('```json\n{"query":"x"}\n```'), true);
+  assert.equal(isRawToolCall('{"name":"web_search","arguments":{"query":"x"}}'), true);
+  assert.equal(isRawToolCall('Bạn có thể gửi {"query":"x"} lên API.'), false);
+  assert.equal(isRawToolCall('Bản TW mới nhất là V2.3.3.'), false);
+
+  const cleaned = cleanHistory([user('báo mới ngày hôm nay'), bot(leaked), user('sao lại ra json')]);
+  assert.deepEqual(cleaned.map(m => m.content), ['sao lại ra json']);
+});

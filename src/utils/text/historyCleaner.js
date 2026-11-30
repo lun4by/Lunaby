@@ -35,6 +35,8 @@ const ERROR_MAX_CHARS = 400;
 const PLACEHOLDER_CONTENT = new Set(['', '...', '…', 'Calling tool...']);
 const FAKE_TOOL_PATTERNS = [
   /^\s*(```(json)?\s*)?\{\s*"(name|tool|action|function)"\s*:/i,
+  // Bare search arguments printed as the answer: {"query":"...","time_range":"day",...}
+  /^\s*(```(json)?\s*)?(web_search\s*)?\{\s*"query"\s*:\s*"[^"]*"\s*(,[\s\S]*)?\}\s*(```)?\s*$/i,
   /waiting for tool|<\|?(tool_call|call|channel)\|?>/i
 ];
 
@@ -157,8 +159,15 @@ function cleanHistory(messages, options = {}) {
   return [...system, ...cleaned];
 }
 
+/** True when the whole reply is a printed tool call instead of an answer. */
+function isRawToolCall(value) {
+  const content = String(value || '').trim();
+  return content.length > 0 && content.length <= 2000 && FAKE_TOOL_PATTERNS.slice(0, 2).some(re => re.test(content));
+}
+
 module.exports = {
   cleanHistory,
+  isRawToolCall,
   isFailedAssistantMessage,
   stripToolPlan,
   shorten,

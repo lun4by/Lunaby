@@ -2,7 +2,7 @@ const AICore = require('./AICore');
 const Validators = require('../../utils/text/validators');
 const { DISCORD_MESSAGE_MAX_LENGTH } = require('../../config/constants');
 const { createTypingController } = require('../../utils/discord/typingUtils');
-const { stripToolPlan } = require('../../utils/text/historyCleaner');
+const { stripToolPlan, isRawToolCall } = require('../../utils/text/historyCleaner');
 
 function splitByLength(text, maxLength) {
   const chunks = [];
@@ -106,6 +106,10 @@ async function sendStreamingMessage(channel, messages, config = {}, replyToMessa
     fullContent = stripToolPlan(fullContent);
     if (!fullContent || fullContent.trim().length === 0) {
       throw new Error('AI returned empty content');
+    }
+    // A printed tool call ({"query": ...}) is not an answer: let the non-stream fallback retry.
+    if (isRawToolCall(fullContent)) {
+      throw new Error('AI returned a raw tool call instead of an answer');
     }
 
     streamFinished = true;
