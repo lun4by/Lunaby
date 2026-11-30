@@ -62,7 +62,7 @@ module.exports = {
 
             try {
                 if (i.isButton()) {
-                    await handleButtonClick(i, userId, interaction, collector);
+                    await handleButtonClick(i, userId, interaction);
                 }
             } catch (error) {
                 logger.error('personalize', 'Error handling interaction:', error);
@@ -183,11 +183,6 @@ function buildPersonalizeComponents(interaction, memory, options = {}) {
                     .setCustomId('personalize_clear')
                     .setLabel(interaction.t('commands.personalize.menu_clear'))
                     .setStyle(ButtonStyle.Danger)
-                    .setDisabled(disabled),
-                new ButtonBuilder()
-                    .setCustomId('personalize_close')
-                    .setLabel(interaction.t('commands.personalize.menu_close'))
-                    .setStyle(ButtonStyle.Secondary)
                     .setDisabled(disabled)
             )
         );
@@ -339,19 +334,7 @@ async function handleClear(i, userId, interaction) {
     });
 }
 
-async function handleClose(i, collector) {
-    if (collector && !collector.ended) {
-        collector.stop('closed');
-    }
-
-    if (!i.deferred && !i.replied) {
-        await i.deferUpdate().catch(() => { });
-    }
-
-    await i.message?.delete?.().catch(() => { });
-}
-
-async function handleButtonClick(i, userId, interaction, collector) {
+async function handleButtonClick(i, userId, interaction) {
     if (i.customId === 'personalize_personal_info') {
         return showPersonalInfoModal(i, userId, interaction);
     }
@@ -366,10 +349,6 @@ async function handleButtonClick(i, userId, interaction, collector) {
 
     if (i.customId === 'personalize_clear') {
         return handleClear(i, userId, interaction);
-    }
-
-    if (i.customId === 'personalize_close') {
-        return handleClose(i, collector);
     }
 
     if (i.customId === 'personalize_clear_confirm') {

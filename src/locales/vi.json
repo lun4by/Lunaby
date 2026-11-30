@@ -652,7 +652,6 @@
       "instructions_title": "Instructions",
       "btn_customize": "Tùy chỉnh",
       "menu_clear": "Format",
-      "menu_close": "Đóng",
       "embed_title": "{{_emoji.locale.settings}} Personalization",
       "embed_desc": "Tùy chỉnh cách Lunaby tương tác với bạn.\nChọn một mục từ menu bên dưới.",
       "not_set": "_Chưa thiết lập_",

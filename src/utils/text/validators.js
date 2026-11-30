@@ -1,4 +1,5 @@
 const { DEFAULT_USER_ID, USER_ROLES } = require('../../config/constants');
+const { cleanHistory } = require('./historyCleaner');
 
 const VALID_ROLES = new Set(Object.values(USER_ROLES));
 const VALID_MSG_ROLES = new Set(['system', 'user', 'assistant']);
@@ -29,9 +30,8 @@ class Validators {
     const result = [];
     let lastRole = null;
 
-    for (const msg of messages) {
-      if (!this.isValidMessage(msg)) continue;
-
+    // Drop failed turns and trim old ones before sending; stored history is untouched.
+    for (const msg of cleanHistory(messages.filter(m => this.isValidMessage(m)))) {
       if (lastRole === msg.role && msg.role !== 'system') {
         result[result.length - 1].content += '\n\n' + msg.content;
       } else {

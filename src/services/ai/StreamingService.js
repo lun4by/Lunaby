@@ -2,6 +2,7 @@ const AICore = require('./AICore');
 const Validators = require('../../utils/text/validators');
 const { DISCORD_MESSAGE_MAX_LENGTH } = require('../../config/constants');
 const { createTypingController } = require('../../utils/discord/typingUtils');
+const { stripToolPlan, isRawToolCall } = require('../../utils/text/historyCleaner');
 
 function splitByLength(text, maxLength) {
   const chunks = [];
@@ -101,8 +102,14 @@ async function sendStreamingMessage(channel, messages, config = {}, replyToMessa
       throw AICore.normalizeApiError(error);
     }
 
+    // Defense in depth: older API versions could stream the model's search plan.
+    fullContent = stripToolPlan(fullContent);
     if (!fullContent || fullContent.trim().length === 0) {
       throw new Error('AI returned empty content');
+    }
+    // A printed tool call ({"query": ...}) is not an answer: let the non-stream fallback retry.
+    if (isRawToolCall(fullContent)) {
+      throw new Error('AI returned a raw tool call instead of an answer');
     }
 
     streamFinished = true;
@@ -139,6 +146,12 @@ async function sendStreamingMessage(channel, messages, config = {}, replyToMessa
     // Stream and final edit/sends are completely finished -> stop typing immediately
     typingController.stop();
     return fullContent;
+  } catch (error) {
+    // Let the caller reuse the half-streamed message instead of posting a second reply.
+    if (sentMessage && error && typeof error === 'object') {
+      error.partialMessage = sentMessage;
+    }
+    throw error;
   } finally {
     if (ownsTypingController) {
       typingController.stop();
