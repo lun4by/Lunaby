@@ -1,24 +1,10 @@
-const emojis = require('../../config/emojis');
-
 const STOP_WORDS = new Set([
   "và", "hoặc", "nhưng", "nếu", "vì", "bởi", "với", "từ", "đến", "trong", "ngoài",
   "a", "an", "the", "and", "or", "but", "if", "because", "with", "from", "to", "in", "out"
 ]);
 
-const LOADING_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-const BAR_LENGTH = 25;
 
 module.exports = {
-  createMessageSummary(content, role) {
-    if (!content || content.length < 5) return null;
-
-    const prefix = role === "user" ? "Người dùng đã hỏi: " : "Tôi đã trả lời: ";
-    const summary = prefix + content;
-
-    return summary.length > 100 ? summary.substring(0, 100) + "..." : summary;
-  },
-
-
   extractKeywords(prompt) {
     if (!prompt?.length || prompt.length < 3) return [];
 
@@ -82,28 +68,4 @@ module.exports = {
 
     return `${Math.floor(hoursAgo / 24)} ngày`;
   },
-
-
-  getLoadingAnimation(step) {
-    return LOADING_FRAMES[step % LOADING_FRAMES.length];
-  },
-
-
-  getProgressBar(percent) {
-    const completed = Math.floor((percent / 100) * BAR_LENGTH);
-
-    const statusIcon =
-      Object.entries({
-        0: emojis.progress.empty,
-        25: emojis.progress.thinking,
-        50: emojis.progress.wao,
-        75: emojis.progress.bright,
-        90: emojis.progress.fastForward,
-        100: emojis.progress.like,
-      })
-        .reverse()
-        .find(([t]) => percent >= parseInt(t))?.[1] || emojis.progress.empty;
-
-    return `${statusIcon} │${"█".repeat(completed)}${"▒".repeat(BAR_LENGTH - completed)}│ ${percent.toString().padStart(3, " ")}%`;
-  }
 };

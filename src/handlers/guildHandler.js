@@ -1,10 +1,12 @@
 const { REST, Routes } = require('discord.js');
+const { invalidateGuildSettingsCache } = require('../utils/guild/guildSettings.js');
 const { getCommandsJson, loadCommands } = require('./commandHandler');
 const BlacklistService = require('../services/user/BlacklistService');
 const { notifyBlacklistedGuildAndLeave } = require('../utils/discord/blacklistUtils');
 const logger = require('../utils/core/logger.js');
-const MariaModDB = require('../services/database/MariaModDB.js');
-const { getCachedGuildSettings } = require('../utils/guild/guildLocale.js');
+const BotSettingsDB = require('../services/database/maria/BotSettingsDB');
+const GuildSettingsDB = require('../services/database/maria/GuildSettingsDB');
+const PrefixDB = require('../services/database/maria/PrefixDB');
 const { hasChannelPermission } = require('../utils/discord/permissionUtils.js');
 const {
   rememberGuildName,
@@ -14,10 +16,9 @@ const {
 } = require('../utils/guild/guildLogUtils');
 
 const guildCommandDeployDelayMs = 1000;
-const defaultGuildProfile = { xp: { isActive: false, exceptions: [] } };
 
 const sendGlobalLog = async (client, message) => {
-  const logChannelId = await MariaModDB.getBotSetting('global_log_channel');
+  const logChannelId = await BotSettingsDB.get('global_log_channel');
   if (!logChannelId) return;
 
   const logChannel = await client.channels.fetch(logChannelId).catch(() => null);
@@ -27,61 +28,12 @@ const sendGlobalLog = async (client, message) => {
 };
 
 
-async function storeGuildInDB(guild) {
-  rememberGuildName(guild);
-  try {
-    const guildSettings = await getCachedGuildSettings(guild.id);
-
-    if (guild.client && !guild.client.guildProfiles) {
-      guild.client.guildProfiles = new Map();
-    }
-
-    if (guild.client?.guildProfiles) {
-      guild.client.guildProfiles.set(guild.id, {
-        xp: guildSettings?.xp || defaultGuildProfile.xp
-      });
-    }
-
-    logger.info('guild_deploy', `Synchronized server config for ${guild.name} to MariaDB`);
-    return guildSettings;
-  } catch (error) {
-    logger.error('guild_deploy', `Error while syncing guild config to MariaDB:`, error);
-    throw error;
-  }
-}
-
-async function ensureGuildSettings(guild) {
-  return storeGuildInDB(guild);
-}
-
-async function warmGuildProfiles(client) {
-  if (!client?.guilds?.cache) return;
-
-  if (!client.guildProfiles) {
-    client.guildProfiles = new Map();
-  }
-
-  let warmedCount = 0;
-  for (const guild of client.guilds.cache.values()) {
-    try {
-      await ensureGuildSettings(guild);
-      warmedCount++;
-    } catch (error) {
-      logger.error('guild_deploy', `Error while warming guild profile for ${guild.name}:`, error);
-    }
-  }
-
-  logger.info('guild_deploy', `Guild profiles warmup completed: ${warmedCount}/${client.guilds.cache.size}`);
-}
-
-
 async function removeGuildFromDB(guildId) {
-  try {
-    await MariaModDB.deleteGuildData(guildId);
+  if (await GuildSettingsDB.deleteAllGuildData(guildId)) {
     logger.info('guild_deploy', `Deleted server data with ID: ${guildId} from MariaDB`);
-  } catch (error) {
-    logger.error('guild_deploy', `Error while deleting guild data from MariaDB:`, error);
   }
+  invalidateGuildSettingsCache(guildId);
+  PrefixDB.forgetServer(guildId);
 }
 
 
@@ -123,6 +75,13 @@ function findDefaultChannel(guild) {
 }
 
 async function handleGuildLeave(guild) {
+  // GuildDelete also fires when a guild goes unavailable during a Discord outage.
+  // The bot is still in that guild, so its settings, warnings and XP must stay.
+  if (guild.available === false) {
+    logger.warn('guild_deploy', `Guild ${guild.id} became unavailable; keeping its data`);
+    return;
+  }
+
   const guildName = resolveGuildLogName(guild);
   if (shouldLogGuildMembership(guild)) {
     try {
@@ -132,11 +91,7 @@ async function handleGuildLeave(guild) {
     }
   }
   forgetGuildName(guild);
-  try {
-    await removeGuildFromDB(guild.id);
-  } catch (error) {
-    logger.error('guild_deploy', `Error while deleting server data for ${guild.name}:`, error);
-  }
+  await removeGuildFromDB(guild.id);
 }
 
 async function deployCommandsToGuild(guildId, existingCommands = null, client = null) {
@@ -190,8 +145,7 @@ async function handleGuildJoin(guild, commands) {
       return;
     }
 
-    await ensureGuildSettings(guild);
-
+    rememberGuildName(guild);
     const commandsToRegister = resolveCommandsToRegister(guild.client, commands);
     if (!commandsToRegister?.length) {
       logger.error('guild_deploy', `No commands to deploy for server ${guild.name}`);
@@ -233,20 +187,12 @@ async function syncAllGuilds(client, commands = null) {
       return;
     }
 
-    let syncCount = 0;
     let deployCount = 0;
     let deployErrors = 0;
 
     for (const guild of guilds.values()) {
       if (!(await ensureGuildAllowed(guild))) {
         continue;
-      }
-
-      try {
-        await ensureGuildSettings(guild);
-        syncCount++;
-      } catch (error) {
-        logger.error('guild_deploy', `Error syncing guild ${guild.name}:`, error);
       }
 
       try {
@@ -259,7 +205,7 @@ async function syncAllGuilds(client, commands = null) {
       }
     }
 
-    logger.info('guild_deploy', `Synchronization completed: Sync ${syncCount}/${guilds.size}, Deploy ${deployCount}/${guilds.size}${deployErrors > 0 ? `, Errors: ${deployErrors}` : ''}`);
+    logger.info('guild_deploy', `Synchronization completed: Deploy ${deployCount}/${guilds.size}${deployErrors > 0 ? `, Errors: ${deployErrors}` : ''}`);
 
   } catch (error) {
     logger.error('guild_deploy', 'Critical error while syncing guilds:', error);
@@ -271,8 +217,6 @@ module.exports = {
   handleGuildJoin,
   handleGuildLeave,
   deployCommandsToGuild,
-  ensureGuildSettings,
-  warmGuildProfiles,
   syncAllGuilds,
 };
 

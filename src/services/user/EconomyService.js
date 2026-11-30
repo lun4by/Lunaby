@@ -1,4 +1,4 @@
-const MariaModDB = require('../database/MariaModDB');
+const EconomyDB = require('../database/maria/EconomyDB');
 
 const MAX_BET = 250000;
 
@@ -46,23 +46,23 @@ function resolveBetAmount(rawInput, balance) {
 
 class EconomyService {
   async getBalance(userId) {
-    return MariaModDB.getUserCredits(userId);
+    return EconomyDB.getCredits(userId);
   }
 
   async claimDaily(userId) {
-    return MariaModDB.claimDailyCredits(userId);
+    return EconomyDB.claimDaily(userId);
   }
 
   async playCoinflip(userId, bet, choice) {
-    return MariaModDB.playCoinflip(userId, bet, choice);
+    return EconomyDB.playCoinflip(userId, bet, choice);
   }
 
   async beginBlackjack(userId, bet) {
-    return MariaModDB.beginBlackjackBet(userId, bet);
+    return EconomyDB.beginBlackjackBet(userId, bet);
   }
 
   async settleBlackjack(userId, amountToAdd) {
-    return MariaModDB.settleBlackjackBet(userId, amountToAdd);
+    return EconomyDB.settleBlackjackBet(userId, amountToAdd);
   }
 
   resolveBetAmount(rawInput, balance) {

@@ -27,10 +27,13 @@ Lunaby mang trong mình khí chất thanh cao, dịu dàng nhưng cũng vô cùn
 
 Lunaby vừa được tái cấu trúc theo mô hình hướng dịch vụ (Service-Oriented Architecture), toàn bộ mã nguồn được quy hoạch gọn gàng trong thư mục `src/`, giúp cực kỳ dễ bảo trì và mở rộng:
 
-- **`src/services/ai/`**: Trái tim của Lunaby. Nơi chứa `AICore.js` (xử lý LLM), `ConversationService.js` (quản lý ngữ cảnh), `ImageService.js` và `StreamingService.js`.
-- **`src/services/user/`**: Góc quản lý thông tin người dùng với `QuotaService.js`, `RoleService.js`, `XPService.js` và `CooldownService.js`.
-- **`src/services/system/`**: Khởi chạy bot (`initSystem.js`) và bảo trì hệ thống.
-- **`src/services/database/`**: Quản lý kết nối tới MongoDB, MariaDB và các thao tác đồng bộ hoá dữ liệu.
+- **`src/services/ai/`**: `AICore.js` (gọi LunabyAPI), `ChatService.js` (dựng prompt, lịch sử, lưu hội thoại), `MemoryService.js` (trí nhớ dài hạn), `StreamingService.js` (stream câu trả lời vào Discord).
+- **`src/services/user/`**: `QuotaService.js`, `RoleService.js`, `XPService.js`, `CooldownService.js`, `BlacklistService.js`, `CreditsService.js`, `EconomyService.js`.
+- **`src/services/database/maria/`**: `client.js` (pool, transaction, kiểm tra schema) và mỗi nhóm bảng một repository: `GuildSettingsDB`, `ModerationDB`, `CommandToggleDB`, `LevelDB`, `ProfileDB`, `EconomyDB`, `SystemNoticeDB`, `BotSettingsDB`, `LVoiceDB`, `BlacklistDB`, `PrefixDB`, `QuotaDB`, `RoleDB`, `ConsentDB`.
+- **`src/services/database/mongo/`**: `client.js`, `setup.js` (index, dọn lịch sử cũ), `ConversationDB.js`.
+- **`src/handlers/`**: điều phối lệnh slash/prefix (dùng chung `commands/commandGuards.js`), tin nhắn @mention và sự kiện guild.
+
+Integration test cho các repository chạy trên MariaDB/MongoDB thật, tự bỏ qua khi không có biến môi trường (xem đầu file `tests/database.integration.test.js`).
 
 ## Cài Đặt & Vận Hành
 

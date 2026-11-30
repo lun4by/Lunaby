@@ -1,6 +1,5 @@
 const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
-const ConversationService = require('../../services/ai/ConversationService.js');
-const { logModAction } = require('../../utils/moderation/modUtils.js');
+const { logModAction, generateModMessage, canModerateMember } = require('../../utils/moderation/modUtils.js');
 const logger = require('../../utils/core/logger.js');
 const emojis = require('../../config/emojis.js');
 const { sendModLog, createModActionEmbed } = require('../../utils/moderation/modLogUtils.js');
@@ -52,13 +51,7 @@ module.exports = {
             });
         }
 
-        const callerHighest = interaction.member?.roles?.highest?.position;
-        const targetHighest = targetMember.roles?.highest?.position;
-        const isHigherOrEqual = typeof callerHighest === 'number' && typeof targetHighest === 'number'
-            && targetHighest >= callerHighest
-            && interaction.user.id !== interaction.guild?.ownerId;
-
-        if (!targetMember.moderatable || isHigherOrEqual) {
+        if (!targetMember.moderatable || !canModerateMember(interaction, targetMember)) {
             return interaction.reply({
                 content: `${emojis.error} ${interaction.t('commands.moderation_common.cant_action_higher_role')}`,
                 flags: MessageFlags.Ephemeral
@@ -75,10 +68,7 @@ module.exports = {
         await interaction.deferReply();
 
         try {
-            const prompt = prompts.moderation.unmute
-                .replace('${username}', targetUser.username)
-                .replace('${reason}', reason);
-            const aiResponsePromise = ConversationService.getOneTimeCompletion(prompt);
+            const aiResponsePromise = generateModMessage(interaction, 'unmute', { username: targetUser.username, reason });
 
             await targetMember.timeout(null, reason);
 

@@ -1,6 +1,5 @@
 const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
-const ConversationService = require('../../services/ai/ConversationService.js');
-const { logModAction } = require('../../utils/moderation/modUtils.js');
+const { logModAction, generateModMessage } = require('../../utils/moderation/modUtils.js');
 const { sendModLog, createModActionEmbed } = require('../../utils/moderation/modLogUtils.js');
 const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand.js');
 const logger = require('../../utils/core/logger.js');
@@ -59,10 +58,7 @@ module.exports = {
 
             const user = bannedUser.user;
 
-            const prompt = prompts.moderation.unban
-                .replace('${username}', user.username)
-                .replace('${reason}', reason);
-            const aiResponsePromise = ConversationService.getOneTimeCompletion(prompt);
+            const aiResponsePromise = generateModMessage(interaction, 'unban', { username: user.username, reason });
 
             await interaction.guild.members.unban(user, reason);
 

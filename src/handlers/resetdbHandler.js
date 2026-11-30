@@ -1,6 +1,6 @@
 const { MessageFlags } = require('discord.js');
-const storageDB = require('../services/database/storagedb.js');
-const MariaModDB = require('../services/database/MariaModDB.js');
+const { resetConversations } = require('../services/database/mongo/setup');
+const ProfileDB = require('../services/database/maria/ProfileDB');
 const consentService = require('../services/user/consentService');
 const emojis = require('../config/emojis.js');
 const logger = require('../utils/core/logger.js');
@@ -26,7 +26,7 @@ async function handleResetdbInteraction(interaction) {
         components: [],
       });
 
-      const success = await storageDB.resetDatabase();
+      const success = await resetConversations();
 
       if (success) {
         await interaction.editReply({
@@ -67,7 +67,7 @@ async function handleResetdbInteraction(interaction) {
       });
 
       try {
-        const mariaResult = await MariaModDB.resetAllUserProfileData();
+        const mariaResult = await ProfileDB.resetAllUserData();
         if (!mariaResult.success) {
           throw new Error('Không thể reset dữ liệu user trong MariaDB');
         }

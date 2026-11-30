@@ -1,12 +1,13 @@
 const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
-const MariaModDB = require('../../services/database/MariaModDB');
-const ConversationService = require('../../services/ai/ConversationService.js');
+const ModerationDB = require('../../services/database/maria/ModerationDB');
 const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand.js');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis.js');
 const prompts = require('../../config/prompts.js');
 const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
 const { createEmbed } = require('../../utils/discord/builderFactory');
+
+const { generateModMessage } = require('../../utils/moderation/modUtils.js');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -49,7 +50,7 @@ module.exports = {
         await interaction.deferReply();
 
         try {
-            const warningCount = await MariaModDB.getWarningCount(
+            const warningCount = await ModerationDB.getWarningCount(
                 interaction.guild.id,
                 targetUser.id
             );
@@ -63,18 +64,18 @@ module.exports = {
             let deletedCount = 0;
 
             if (type === 'all') {
-                deletedCount = await MariaModDB.clearAllWarnings(
+                deletedCount = await ModerationDB.clearAllWarnings(
                     interaction.guild.id,
                     targetUser.id
                 );
             } else if (type === 'latest') {
-                deletedCount = await MariaModDB.clearLatestWarning(
+                deletedCount = await ModerationDB.clearLatestWarning(
                     interaction.guild.id,
                     targetUser.id
                 );
             }
 
-            await MariaModDB.addModLog(
+            await ModerationDB.addModLog(
                 interaction.guild.id,
                 targetUser.id,
                 interaction.user.id,
@@ -82,12 +83,7 @@ module.exports = {
                 { reason, count: deletedCount }
             );
 
-            const prompt = prompts.moderation.clearwarnings
-                .replace('${type}', type === 'all' ? interaction.t('commands.clearwarnings.type_all') : interaction.t('commands.clearwarnings.type_latest'))
-                .replace('${username}', targetUser.username)
-                .replace('${reason}', reason)
-                .replace('${deletedCount}', deletedCount);
-            const aiResponsePromise = ConversationService.getOneTimeCompletion(prompt);
+            const aiResponsePromise = generateModMessage(interaction, 'clearwarnings', { type: type === 'all' ? interaction.t('commands.clearwarnings.type_all') : interaction.t('commands.clearwarnings.type_latest'), username: targetUser.username, reason, deletedCount });
 
             const aiResponse = await aiResponsePromise;
             await interaction.editReply({

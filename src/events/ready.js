@@ -1,17 +1,8 @@
 const { ActivityType, Events } = require('discord.js');
-const mongoClient = require('../services/database/mongoClient.js');
-const mariaClient = require('../services/database/mariaClient.js');
-const MariaBlacklistDB = require('../services/database/MariaBlacklistDB.js');
-const PrefixDB = require('../services/database/PrefixDB.js');
-const MariaModDB = require('../services/database/MariaModDB.js');
-const storageDB = require('../services/database/storagedb.js');
-const initSystem = require('../services/system/initSystem.js');
-const { syncAllGuilds, warmGuildProfiles } = require('../handlers/guildHandler');
+const mariaClient = require('../services/database/maria/client');
+const { initializeMongo } = require('../services/database/mongo/setup');
+const { syncAllGuilds } = require('../handlers/guildHandler');
 const CommandsJSONService = require('../services/system/CommandsJSONService');
-const QuotaService = require('../services/user/QuotaService.js');
-const RoleService = require('../services/user/RoleService.js');
-const BlacklistService = require('../services/user/BlacklistService.js');
-const { notifyBlacklistedGuildAndLeave } = require('../utils/discord/blacklistUtils');
 const { loadLVoiceCache, cleanupZombieChannels } = require('./voiceStateUpdate.js');
 const logger = require('../utils/core/logger.js');
 const { getSystemMetrics } = require('../utils/core/systemMetrics.js');
@@ -19,16 +10,12 @@ const { initializeTopgg } = require('../services/api/topggService.js');
 
 const presenceIntervalMs = 10 * 1000;
 
-async function runStartupStep(label, task, readyKey = null) {
+async function runStartupStep(label, task) {
   try {
     return await task();
   } catch (error) {
     logger.error('system', `${label} failed:`, error.message);
     return null;
-  } finally {
-    if (readyKey) {
-      initSystem.markReady(readyKey);
-    }
   }
 }
 
@@ -64,23 +51,9 @@ function startPresenceUpdater(client, shardId) {
   timer.unref?.();
 }
 
-async function initializeMongo() {
-  await mongoClient.connect();
-  await storageDB.setupCollections();
-}
-
 async function initializeMaria() {
   await mariaClient.connect();
-
-  await Promise.all([
-    MariaBlacklistDB.initTables(),
-    PrefixDB.initTables(),
-    MariaModDB.initTables(),
-    QuotaService.initializeCollection(),
-    RoleService.initializeCollection(),
-  ]);
-
-  await MariaBlacklistDB.initializeDefaultBlacklist();
+  await mariaClient.ensureSchema();
 }
 
 async function loadBotCommands(client, loadCommands) {
@@ -88,34 +61,17 @@ async function loadBotCommands(client, loadCommands) {
   logger.info('system', `Loaded ${commandCount} commands`);
 }
 
-
-async function cleanupBlacklistedGuilds(client) {
-  for (const guild of client.guilds.cache.values()) {
-    const blacklistEntry = await BlacklistService.isGuildBlacklisted(guild.id);
-    if (blacklistEntry) {
-      await notifyBlacklistedGuildAndLeave(guild, blacklistEntry.reason);
-    }
-  }
-}
-
 async function initializeReadyState(client, loadCommands) {
   await Promise.all([
-    runStartupStep('MongoDB init', initializeMongo, 'mongodb'),
-    runStartupStep('MariaDB init', initializeMaria, 'mariadb'),
-    runStartupStep('Command loading', () => loadBotCommands(client, loadCommands), 'commands'),
-    runStartupStep('i18n init', () => require('../services/i18n/i18nManager').init(), 'i18n'),
+    runStartupStep('MongoDB init', initializeMongo),
+    runStartupStep('MariaDB init', initializeMaria),
+    runStartupStep('Command loading', () => loadBotCommands(client, loadCommands)),
+    runStartupStep('i18n init', () => require('../services/i18n/i18nManager').init()),
   ]);
 
   await runStartupStep('JSON generation', () => CommandsJSONService.generateCommandsJSON());
-
-  await Promise.all([
-    runStartupStep('Conversation history init', () => storageDB.initializeConversationHistory(), 'conversationHistory'),
-    runStartupStep('Personalization memory init', () => storageDB.initializeProfiles(), 'profiles'),
-    runStartupStep('Guild profiles init', () => warmGuildProfiles(client), 'guildProfiles'),
-  ]);
-
+  // Also leaves blacklisted guilds before deploying commands to them.
   await runStartupStep('Guild sync', () => syncAllGuilds(client));
-  await runStartupStep('Blacklisted guild cleanup', () => cleanupBlacklistedGuilds(client));
   await runStartupStep('lvoice cache load', async () => {
     await loadLVoiceCache();
     await cleanupZombieChannels(client);

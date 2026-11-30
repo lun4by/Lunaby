@@ -1,5 +1,5 @@
 const {SlashCommandBuilder, ChannelType, MessageFlags} = require('discord.js');
-const MariaModDB = require('../../services/database/MariaModDB.js');
+const BotSettingsDB = require('../../services/database/maria/BotSettingsDB');
 const emojis = require('../../config/emojis');
 const {
     createHybridReply,
@@ -40,7 +40,7 @@ module.exports = {
         await deferHybridReply(interaction, { flags: MessageFlags.Ephemeral });
         const replyFunc = createHybridReply(interaction, { useEditReplyForSlash: isSlash });
 
-        const isSuccess = await MariaModDB.setBotSetting('global_log_channel', logChannel.id, userId);
+        const isSuccess = await BotSettingsDB.set('global_log_channel', logChannel.id, userId);
 
         const responseMessage = isSuccess
             ? `${emojis.success} ${interaction.t('commands.admin.systemlog.success', { id: logChannel.id })}`

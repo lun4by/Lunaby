@@ -1,9 +1,9 @@
 const consentService = require('../../services/user/consentService');
-const MariaModDB = require('../../services/database/MariaModDB');
+const { getGuildLocale } = require('../../utils/guild/guildSettings.js');
+const CommandToggleDB = require('../../services/database/maria/CommandToggleDB');
 const RoleService = require('../../services/user/RoleService');
 const CooldownService = require('../../services/user/CooldownService');
 const i18nManager = require('../../services/i18n/i18nManager');
-const { getGuildLocale } = require('../../utils/guild/guildLocale.js');
 const {
   handlePermissionError,
   hasMemberPermission,
@@ -27,8 +27,13 @@ async function resolveCommandAccess(userId) {
   const userRole = await RoleService.getUserRole(userId);
   return {
     userRole,
-    isPrivileged: userRole === 'owner' || userRole === 'admin',
+    isPrivileged: RoleService.isPrivilegedRole(userRole),
   };
+}
+
+/** Bot-admin commands: flagged `adminOnly`, or anything in commands/admin. */
+function isAdminCommand(command) {
+  return Boolean(command?.adminOnly || command?.prefix?.adminOnly || command?.category === 'admin');
 }
 
 async function ensureUserConsent(target, user) {
@@ -62,7 +67,7 @@ async function ensureCommandEnabledInChannel({
     return true;
   }
 
-  const isDisabled = await MariaModDB.isCommandDisabled(guildId, channelId, commandName);
+  const isDisabled = await CommandToggleDB.isCommandDisabled(guildId, channelId, commandName);
   if (!isDisabled) {
     return true;
   }
@@ -82,6 +87,7 @@ async function ensureMemberPermissions({
   requiredPermissions,
   deny,
 }) {
+  // Administrators pass every check; outside a guild there is no member, so it fails closed.
   if (!requiredPermissions || hasMemberPermission(member, requiredPermissions)) {
     return true;
   }
@@ -123,7 +129,58 @@ function getCommandCooldownSeconds(command) {
   return command?.cooldown ?? CooldownService.DEFAULT_COOLDOWN;
 }
 
+/**
+ * Every check a command must pass before it runs, shared by slash and prefix
+ * commands so both enforce the same rules in the same order.
+ * `deny(reasonKey, extra)` sends the refusal in the right form.
+ * Returns the cooldown to apply after the command ran, or null when denied.
+ */
+async function checkCommandAccess({ target, command, commandName, user, member, guildId, channelId, deny }) {
+  const { isPrivileged } = await resolveCommandAccess(user.id);
+
+  if (isAdminCommand(command) && !isPrivileged) {
+    await deny('system.no_permission');
+    return null;
+  }
+
+  if (!(await ensureMemberPermissions({
+    member,
+    requiredPermissions: getRequiredMemberPermissions(command),
+    deny: () => deny('system.missing_server_permissions'),
+  }))) {
+    return null;
+  }
+
+  if (!(await ensureCommandEnabledInChannel({
+    guildId,
+    channelId,
+    commandName,
+    deny: () => deny('system.command_disabled_in_channel'),
+  }))) {
+    return null;
+  }
+
+  const cooldownSeconds = getCommandCooldownSeconds(command);
+  if (!(await ensureCommandCooldown({
+    userId: user.id,
+    commandName,
+    cooldownSeconds,
+    isPrivileged,
+    deny: (info) => deny('system.cooldown_wait', info),
+  }))) {
+    return null;
+  }
+
+  if (!(await ensureUserConsent(target, user))) {
+    return null;
+  }
+
+  return { cooldownSeconds };
+}
+
 module.exports = {
+  checkCommandAccess,
+  isAdminCommand,
   bindTranslator,
   ensureCommandCooldown,
   ensureCommandEnabledInChannel,

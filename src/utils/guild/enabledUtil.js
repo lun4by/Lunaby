@@ -1,4 +1,4 @@
-const MariaModDB = require('../../services/database/MariaModDB');
+const CommandToggleDB = require('../../services/database/maria/CommandToggleDB');
 const emojis = require('../../config/emojis.js');
 const { COLORS } = require('../discord/embedUtils');
 const { createEmbed } = require('../discord/builderFactory');
@@ -6,7 +6,7 @@ const CHECK = emojis.success;
 const CROSS = emojis.error;
 
 exports.createEmbed = async function (interaction, channel, guildId, channelId) {
-    const disabledCommands = await MariaModDB.getDisabledCommands(guildId, channelId);
+    const disabledCommands = await CommandToggleDB.getDisabledCommands(guildId, channelId);
     const disabledSet = new Set(disabledCommands);
 
     const embed = createEmbed()

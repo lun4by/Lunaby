@@ -11,8 +11,7 @@ const emojis = require('../../config/emojis');
 const i18nManager = require('../../services/i18n/i18nManager');
 const viLocale = require('../../locales/vi.json');
 const { createLunabyEmbed } = require('../../utils/discord/embedUtils');
-const { getGuildLocale } = require('../../utils/guild/guildLocale.js');
-const { updateGuildSettingsAndInvalidate } = require('../../utils/guild/guildSettings.js');
+const { getGuildLocale, updateGuildSettingsAndInvalidate } = require('../../utils/guild/guildSettings.js');
 const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
 
 const defaultLang = 'vi';

@@ -22,6 +22,28 @@ function sanitizePrefixPayload(payload) {
   return next;
 }
 
+/**
+ * The user a prefix command targets: the first user mention written in the
+ * arguments, else the author of the message being replied to.
+ * `mentions.users.first()` is not used: its order is not the order in the text,
+ * and it includes the replied-to user, so `l.ban @A` sent as a reply to B could hit B.
+ */
+function resolveTargetUser(message, args) {
+  for (const arg of args) {
+    const id = arg.match(/^<@!?(\d{17,20})>$/)?.[1];
+    if (id) return message.mentions?.users?.get?.(id) || message.client?.users?.cache?.get?.(id) || null;
+  }
+  return message.mentions?.repliedUser || null;
+}
+
+function resolveMentionedChannel(message, args) {
+  for (const arg of args) {
+    const id = arg.match(/^<#(\d{17,20})>$/)?.[1];
+    if (id) return message.mentions?.channels?.get?.(id) || message.guild?.channels?.cache?.get?.(id) || null;
+  }
+  return null;
+}
+
 class PseudoInteraction {
   constructor(message, commandName, args, command) {
     this.message = message;
@@ -97,13 +119,13 @@ class PseudoInteraction {
   _parseOptions(args, message) {
     const options = new Map();
 
-    const mentionedUser = message.mentions?.users?.first?.() || null;
+    const mentionedUser = resolveTargetUser(message, args);
     if (mentionedUser) {
       options.set('user', mentionedUser);
       options.set('target', mentionedUser);
     }
 
-    const mentionedChannel = message.mentions?.channels?.first?.() || null;
+    const mentionedChannel = resolveMentionedChannel(message, args);
     if (mentionedChannel) {
       options.set('channel', mentionedChannel);
     }
@@ -272,9 +294,6 @@ class PseudoInteraction {
     return false;
   }
 
-  isCommand() {
-    return false;
-  }
 }
 
 module.exports = {

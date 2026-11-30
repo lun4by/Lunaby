@@ -9,7 +9,7 @@ const SecurityUtils = require('../src/utils/security/SecurityUtils');
 const { formatNumber, splitMessageIntoChunks } = require('../src/utils/text/string');
 const XPService = require('../src/services/user/XPService');
 const CommandNoticeService = require('../src/services/system/CommandNoticeService');
-const MariaModDB = require('../src/services/database/MariaModDB');
+const SystemNoticeDB = require('../src/services/database/maria/SystemNoticeDB');
 
 test('all 54 commands load and have unique prefix names and aliases', () => {
   const client = { commands: new Collection() };
@@ -56,8 +56,8 @@ test('PseudoInteraction parses subcommand options, multi-string options, choices
     guildId: '222222222222222222',
     channelId: '333333333333333333',
     mentions: {
-      users: { first: () => null },
-      channels: { first: () => null },
+      users: new Map(),
+      channels: new Map(),
     },
   };
 
@@ -93,8 +93,8 @@ test('PseudoInteraction parses subcommand options, multi-string options, choices
     {
       ...baseMessage,
       mentions: {
-        users: { first: () => null },
-        channels: { first: () => fakeChannel },
+        users: new Map(),
+        channels: new Map([[fakeChannel.id, fakeChannel]]),
       },
     },
     'disable',
@@ -144,16 +144,18 @@ test('formatNumber and splitMessageIntoChunks handle formatting and oversized co
   assert.ok(chunks.every((chunk) => chunk.length > 0 && chunk.length <= 2000));
 });
 
-test('XPService.calculateTotalXPForLevel matches arithmetic progression', () => {
-  assert.equal(XPService.calculateTotalXPForLevel(1), 0);
-  assert.equal(XPService.calculateTotalXPForLevel(2), 300);
-  assert.equal(XPService.calculateTotalXPForLevel(3), 900);
-  assert.equal(XPService.calculateTotalXPForLevel(5), 3000);
+test('XPService level curve matches arithmetic progression', () => {
+  assert.equal(XPService.totalXPForLevel(1), 0);
+  assert.equal(XPService.totalXPForLevel(2), 300);
+  assert.equal(XPService.totalXPForLevel(3), 900);
+  assert.equal(XPService.totalXPForLevel(5), 3000);
+  assert.equal(XPService.levelAfterGain(299, 1), 1);
+  assert.equal(XPService.levelAfterGain(300, 1), 2);
 });
 
 test('CommandNoticeService skips Components V2 replies and appends to regular replies', async () => {
-  const originalGetNotice = MariaModDB.getActiveSystemNotice;
-  MariaModDB.getActiveSystemNotice = async () => ({ message: 'Bảo trì lúc 00:00' });
+  const originalGetNotice = SystemNoticeDB.getActive;
+  SystemNoticeDB.getActive = async () => ({ message: 'Bảo trì lúc 00:00' });
 
   try {
     let editedV2 = false;
@@ -174,6 +176,6 @@ test('CommandNoticeService skips Components V2 replies and appends to regular re
     });
     assert.equal(editedContent, 'Pong!\n-# Bảo trì lúc 00:00');
   } finally {
-    MariaModDB.getActiveSystemNotice = originalGetNotice;
+    SystemNoticeDB.getActive = originalGetNotice;
   }
 });

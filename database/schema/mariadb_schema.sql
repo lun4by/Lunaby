@@ -2,16 +2,8 @@
 -- Apply manually before starting bot:
 --   mariadb -h <host> -u <user> -p <database> < database/schema/mariadb_schema.sql
 
-CREATE TABLE IF NOT EXISTS image_blacklist (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  keyword VARCHAR(255) NOT NULL UNIQUE,
-  category VARCHAR(50) NOT NULL,
-  description TEXT,
-  severity ENUM('low', 'medium', 'high') DEFAULT 'medium',
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_category (category),
-  INDEX idx_keyword (keyword)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- image_blacklist was removed: image prompts are checked by LunabyAPI.
+-- Existing installs can drop it with: DROP TABLE IF EXISTS image_blacklist;
 
 CREATE TABLE IF NOT EXISTS user_blacklist (
   user_id VARCHAR(32) NOT NULL PRIMARY KEY,

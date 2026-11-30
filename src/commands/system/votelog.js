@@ -8,8 +8,7 @@ const {
     isSlashCommandInteraction,
     resolveHybridPrefix,
 } = require('../../utils/discord/hybridCommand');
-const { getCachedGuildSettings } = require('../../utils/guild/guildLocale.js');
-const { updateGuildSettingsAndInvalidate } = require('../../utils/guild/guildSettings.js');
+const { getCachedGuildSettings, updateGuildSettingsAndInvalidate } = require('../../utils/guild/guildSettings.js');
 
 module.exports = {
     data: new SlashCommandBuilder()

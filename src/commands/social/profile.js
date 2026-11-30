@@ -1,5 +1,5 @@
 const {SlashCommandBuilder, MessageFlags} = require('discord.js');
-const UserProfileDB = require('../../services/database/UserProfileDB');
+const ProfileDB = require('../../services/database/maria/ProfileDB');
 const { generateProfileCard } = require('../../services/canvas/profileCanvas');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis');
@@ -47,8 +47,18 @@ module.exports = {
         || member.presence
         || null;
 
-      const profile = await UserProfileDB.getUserProfile(targetUser.id);
-      const profileData = profile?.data?.profile || {};
+      const profile = await ProfileDB.get(targetUser.id);
+      const profileData = profile
+        ? {
+          bio: profile.bio || 'No bio written.',
+          color: profile.color,
+          background: profile.background,
+          badges: profile.badges,
+          inventory: profile.inventory,
+          social: profile.social,
+          ...profile.cosmetics,
+        }
+        : {};
 
       const attachment = await generateProfileCard({
         user: targetUser,

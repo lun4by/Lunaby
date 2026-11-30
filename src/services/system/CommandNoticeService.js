@@ -1,6 +1,10 @@
 const { MessageFlags } = require('discord.js');
-const MariaModDB = require('../database/MariaModDB');
+const SystemNoticeDB = require('../database/maria/SystemNoticeDB');
 const logger = require('../../utils/core/logger');
+const TtlCache = require('../../utils/core/ttlCache');
+
+// Looked up after every command; a notice change shows up within this time on other shards.
+const activeNoticeCache = new TtlCache(30 * 1000);
 
 const MAX_NOTICE_LINE_LENGTH = 180;
 const MAX_DISCORD_CONTENT_LENGTH = 2000;
@@ -58,7 +62,8 @@ class CommandNoticeService {
         return;
       }
 
-      const notice = await MariaModDB.getActiveSystemNotice(target.guildId || null);
+      const guildKey = target.guildId || null;
+      const notice = await activeNoticeCache.wrap(guildKey ?? 'global', () => SystemNoticeDB.getActive(guildKey));
       if (!notice?.message) {
         return;
       }
@@ -99,7 +104,8 @@ class CommandNoticeService {
     const startsAt = new Date();
     const expiresAt = new Date(startsAt.getTime() + normalizedHours * 60 * 60 * 1000);
 
-    const id = await MariaModDB.createSystemNotice({
+    activeNoticeCache.clear();
+    const id = await SystemNoticeDB.create({
       message: compact,
       guildId,
       startsAt,
@@ -111,7 +117,7 @@ class CommandNoticeService {
   }
 
   async listNotices(guildId = null, limit = 10) {
-    return MariaModDB.listSystemNotices({ guildId, limit });
+    return SystemNoticeDB.list({ guildId, limit });
   }
 
   async removeNotice(id) {
@@ -120,7 +126,8 @@ class CommandNoticeService {
       throw createNoticeError('NOTICE_INVALID_ID');
     }
 
-    return MariaModDB.deactivateSystemNotice(noticeId);
+    activeNoticeCache.clear();
+    return SystemNoticeDB.deactivate(noticeId);
   }
 }
 

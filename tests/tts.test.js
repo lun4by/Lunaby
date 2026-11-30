@@ -248,7 +248,7 @@ test('slash and prefix commands use the same voice service and preserve prefix m
     const sent = { edit: async p => replies.push(p) };
     const message = { guild: server, guildId: server.id, member, client, author: { id: 'user' },
       t: key => key, content: '!speak Xin chào <@123456789012345678>',
-      mentions: { users: { first: () => ({ id: '123456789012345678' }) }, channels: { first: () => null } },
+      mentions: { users: new Map([['123456789012345678', { id: '123456789012345678' }]]), channels: new Map() },
       reply: async p => { replies.push(p); return sent; },
     };
     const prefix = new PseudoInteraction(message, 'speak', ['Xin', 'chào', '<@123456789012345678>'], command);

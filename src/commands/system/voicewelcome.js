@@ -2,8 +2,7 @@ const {SlashCommandBuilder, PermissionFlagsBits, MessageFlags} = require('discor
 const logger = require('../../utils/core/logger.js');
 const emojis = require('../../config/emojis.js');
 const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand');
-const { updateGuildSettingsAndInvalidate } = require('../../utils/guild/guildSettings.js');
-const { getGuildVoiceSettings } = require('../../utils/guild/guildLocale.js');
+const { getGuildVoiceSettings, updateGuildSettingsAndInvalidate } = require('../../utils/guild/guildSettings.js');
 
 module.exports = {
     data: new SlashCommandBuilder()

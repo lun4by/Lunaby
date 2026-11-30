@@ -126,9 +126,6 @@ class ErrorHandler {
         return "Bot không có quyền thực hiện hành động này.";
 
       case this.ERROR_CATEGORIES.API:
-        if (error?.code === "IMAGE_PROMPT_BLOCKED") {
-          return "Yêu cầu của bạn vi phạm tiêu chuẩn an toàn. Mình không thể vẽ cho bạn được.";
-        }
         if (apiInfo.apiMessage) {
           return apiInfo.apiMessage;
         }
@@ -181,54 +178,6 @@ class ErrorHandler {
     };
 
     logger[level === "warn" ? "warn" : "error"](context, message, errorInfo);
-  }
-
-  static handleAsyncError(context, operation) {
-    return async (...args) => {
-      try {
-        return await operation(...args);
-      } catch (error) {
-        this.logError(context, `Error in ${operation.name}`, error);
-        throw error;
-      }
-    };
-  }
-
-  static wrapWithErrorHandling(context, operation, defaultValue = null) {
-    return async (...args) => {
-      try {
-        return await operation(...args);
-      } catch (error) {
-        this.logError(context, `Error in ${operation.name}`, error);
-        return defaultValue;
-      }
-    };
-  }
-
-  static createDetailedError(message, details = {}) {
-    const error = new Error(message);
-    error.details = details;
-    return error;
-  }
-
-  static isRecoverableError(error) {
-    const { TIMEOUT, NETWORK, API } = this.ERROR_CATEGORIES;
-    return [TIMEOUT, NETWORK, API].includes(this.categorizeError(error));
-  }
-
-  static async retryOperation(operation, maxRetries = 3, delayMs = 1000) {
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      try {
-        return await operation();
-      } catch (error) {
-        if (!this.isRecoverableError(error) || attempt === maxRetries) {
-          throw error;
-        }
-
-        logger.warn("retry", `Attempt ${attempt}/${maxRetries} failed, retrying in ${delayMs * attempt}ms...`);
-        await new Promise((resolve) => setTimeout(resolve, delayMs * attempt));
-      }
-    }
   }
 }
 

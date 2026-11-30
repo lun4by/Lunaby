@@ -1,10 +1,9 @@
 const {SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, PermissionsBitField, MessageFlags} = require('discord.js');
-const MariaModDB = require('../../services/database/MariaModDB.js');
+const ModerationDB = require('../../services/database/maria/ModerationDB');
 const emojis = require('../../config/emojis.js');
 const logger = require('../../utils/core/logger');
 const { COLORS } = require('../../utils/discord/embedUtils');
-const { getCachedGuildSettings } = require('../../utils/guild/guildLocale.js');
-const { updateGuildSettingsAndInvalidate } = require('../../utils/guild/guildSettings.js');
+const { getCachedGuildSettings, updateGuildSettingsAndInvalidate } = require('../../utils/guild/guildSettings.js');
 const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
 const { isSlashCommandInteraction } = require('../../utils/discord/hybridCommand');
 
@@ -86,8 +85,8 @@ module.exports = {
                     }
                     else if (customId === 'setting_log_channel') {
                         const channelId = i.values[0];
-                        const modSettings = await MariaModDB.getSettings(guildId) || {};
-                        await MariaModDB.setSettings(guildId, {
+                        const modSettings = await ModerationDB.getSettings(guildId) || {};
+                        await ModerationDB.setSettings(guildId, {
                             logChannelId: channelId,
                             modActionLogs: modSettings.modActionLogs !== false,
                             monitorLogs: modSettings.monitorLogs !== false,
@@ -96,9 +95,9 @@ module.exports = {
                         await renderPage(i, guildId, currentPage, true);
                     }
                     else if (customId === 'setting_toggle_modlog') {
-                        const modSettings = await MariaModDB.getSettings(guildId) || {};
+                        const modSettings = await ModerationDB.getSettings(guildId) || {};
                         const newStatus = modSettings.modActionLogs === false;
-                        await MariaModDB.setSettings(guildId, {
+                        await ModerationDB.setSettings(guildId, {
                             logChannelId: modSettings.logChannelId || null,
                             modActionLogs: newStatus,
                             monitorLogs: modSettings.monitorLogs !== false,
@@ -107,9 +106,9 @@ module.exports = {
                         await renderPage(i, guildId, currentPage, true);
                     }
                     else if (customId === 'setting_toggle_monitor') {
-                        const modSettings = await MariaModDB.getSettings(guildId) || {};
+                        const modSettings = await ModerationDB.getSettings(guildId) || {};
                         const newStatus = modSettings.monitorLogs === false;
-                        await MariaModDB.setSettings(guildId, {
+                        await ModerationDB.setSettings(guildId, {
                             logChannelId: modSettings.logChannelId || null,
                             modActionLogs: modSettings.modActionLogs !== false,
                             monitorLogs: newStatus,
@@ -155,7 +154,7 @@ module.exports = {
 
 async function renderPage(interactionOrMessage, guildId, page, isUpdate) {
     const guildSettingsDB = await getCachedGuildSettings(guildId) || { settings: {} };
-    const modSettingsDB = await MariaModDB.getSettings(guildId) || {};
+    const modSettingsDB = await ModerationDB.getSettings(guildId) || {};
 
     const levelUp = guildSettingsDB.settings?.levelUpNotifications ?? true;
     const useEmbeds = guildSettingsDB.settings?.useEmbeds ?? true;

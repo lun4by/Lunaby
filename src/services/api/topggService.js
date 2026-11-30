@@ -1,6 +1,6 @@
 const logger = require('../../utils/core/logger.js');
+const GuildSettingsDB = require('../database/maria/GuildSettingsDB');
 const emojis = require('../../config/emojis.js');
-const { getCachedGuildSettings } = require('../../utils/guild/guildLocale.js');
 const { createEmbed } = require('../../utils/discord/builderFactory');
 let autoPoster = null;
 let webhookApp = null;
@@ -48,48 +48,50 @@ async function setupAutoPoster(client) {
  */
 async function sendVoteNotifications(client, vote) {
   try {
+    // One query for all configured channels instead of one per guild.
+    const voteLogChannels = await GuildSettingsDB.getVoteLogChannels();
+    const targets = [...voteLogChannels]
+      .map(([guildId, channelId]) => client.guilds.cache.get(guildId)?.channels.cache.get(channelId))
+      .filter((channel) => channel?.isTextBased?.());
+    if (!targets.length) return;
+
     const user = await client.users.fetch(vote.user).catch(() => null);
     const displayName = user ? user.tag : vote.user;
-    const avatarURL = user?.displayAvatarURL({ dynamic: true, size: 128 });
-    const isWeekend = vote.isWeekend || false;
+    const avatarURL = user?.displayAvatarURL({ size: 128 });
 
-    for (const [guildId, guild] of client.guilds.cache) {
-      try {
-        const settings = await getCachedGuildSettings(guildId);
-        const voteLogChannelId = settings.channels?.voteLog;
+    const embed = createEmbed()
+      .setColor(0xFF3366)
+      .setTitle(`${emojis.topgg.vote} Có người vừa vote!`)
+      .setDescription(`**${displayName}** đã vote cho bot trên [Top.gg](https://top.gg/bot/${vote.bot}/vote)!`)
+      .addFields(
+        { name: 'Người vote', value: `<@${vote.user}>`, inline: true },
+        { name: 'Loại', value: vote.type === 'test' ? `${emojis.topgg.test} Test` : `${emojis.topgg.pass} Vote`, inline: true },
+      )
+      .setFooter({ text: 'Top.gg Vote System' })
+      .setTimestamp();
 
-        if (!voteLogChannelId) continue;
-
-        const channel = guild.channels.cache.get(voteLogChannelId);
-        if (!channel) continue;
-
-        const embed = createEmbed()
-          .setColor(0xFF3366)
-          .setTitle(`${emojis.topgg.vote} Có người vừa vote!`)
-          .setDescription(`**${displayName}** đã vote cho bot trên [Top.gg](https://top.gg/bot/${vote.bot}/vote)!`)
-          .addFields(
-            { name: 'Người vote', value: `<@${vote.user}>`, inline: true },
-            { name: 'Loại', value: vote.type === 'test' ? `${emojis.topgg.test} Test` : `${emojis.topgg.pass} Vote`, inline: true },
-          )
-          .setTimestamp();
-
-        if (avatarURL) embed.setThumbnail(avatarURL);
-        if (isWeekend) {
-          embed.addFields({ name: `${emojis.topgg.weekend} Weekend Bonus`, value: 'Vote trong cuối tuần: x2 điểm!', inline: false });
-        }
-
-        embed.setFooter({ text: 'Top.gg Vote System' });
-
-        await channel.send({ embeds: [embed] }).catch((err) => {
-          logger.warn('topgg', `Failed to send vote log to guild ${guildId}: ${err.message}`);
-        });
-      } catch (error) {
-        logger.error('topgg', `Error processing vote log for guild ${guildId}: ${error.message}`);
-      }
+    if (avatarURL) embed.setThumbnail(avatarURL);
+    if (vote.isWeekend) {
+      embed.addFields({ name: `${emojis.topgg.weekend} Weekend Bonus`, value: 'Vote trong cuối tuần: x2 điểm!', inline: false });
     }
+
+    await Promise.all(targets.map((channel) => channel.send({ embeds: [embed] }).catch((err) => {
+      logger.warn('topgg', `Failed to send vote log to guild ${channel.guildId}: ${err.message}`);
+    })));
   } catch (error) {
     logger.error('topgg', `Error sending vote notification: ${error.message}`);
   }
+}
+
+/** Deliver a vote to every shard: each one only sees its own guilds. */
+async function dispatchVote(client, vote) {
+  if (!client.shard) {
+    await sendVoteNotifications(client, vote);
+    return;
+  }
+  await client.shard.broadcastEval((shardClient, { vote: payload }) => {
+    shardClient.emit('topggVote', payload);
+  }, { context: { vote } });
 }
 
 /**
@@ -99,6 +101,13 @@ async function sendVoteNotifications(client, vote) {
  * @param {Function} [onVote] - Callback khi có người vote (tùy chọn)
  */
 async function setupWebhook(client, onVote) {
+  // Every shard listens for broadcast votes; only shard 0 opens the HTTP port.
+  if (!client.listenerCount('topggVote')) {
+    client.on('topggVote', (vote) => void sendVoteNotifications(client, vote));
+  }
+  const shardId = client.shard?.ids?.[0] ?? 0;
+  if (shardId !== 0) return null;
+
   const webhookAuth = process.env.TOPGG_WEBHOOK_AUTH;
   const webhookPort = parseInt(process.env.TOPGG_WEBHOOK_PORT) || 5000;
   const webhookPath = process.env.TOPGG_WEBHOOK_PATH || '/topggwebhook';
@@ -118,8 +127,7 @@ async function setupWebhook(client, onVote) {
     app.post(webhookPath, webhook.listener(async (vote) => {
       logger.info('topgg', `Received vote from user: ${vote.user} | Bot: ${vote.bot} | Type: ${vote.type}`);
 
-      // Gửi thông báo đến các guild đã cấu hình vote log
-      await sendVoteNotifications(client, vote);
+      await dispatchVote(client, vote);
 
       // Gọi callback tùy chỉnh nếu có
       if (typeof onVote === 'function') {
@@ -154,6 +162,11 @@ async function setupWebhook(client, onVote) {
         logger.info('topgg', `Webhook http server is running on port ${webhookPort} (path: ${webhookPath})`);
       });
     }
+
+    // Without this, a port already in use would crash the shard.
+    webhookApp.on('error', (error) => {
+      logger.error('topgg', `Webhook server error: ${error.message}`);
+    });
 
     return webhookApp;
   } catch (error) {

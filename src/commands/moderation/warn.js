@@ -1,12 +1,13 @@
 const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
-const ConversationService = require('../../services/ai/ConversationService.js');
-const MariaModDB = require('../../services/database/MariaModDB.js');
+const ModerationDB = require('../../services/database/maria/ModerationDB');
 const { resolveHybridPrefix } = require('../../utils/discord/hybridCommand.js');
 const logger = require('../../utils/core/logger.js');
 const emojis = require('../../config/emojis.js');
 const prompts = require('../../config/prompts.js');
 const { hasMemberPermission } = require('../../utils/discord/permissionUtils.js');
 const { createEmbed } = require('../../utils/discord/builderFactory');
+
+const { generateModMessage, canModerateMember } = require('../../utils/moderation/modUtils.js');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -56,14 +57,7 @@ module.exports = {
             });
         }
 
-        const callerHighest = interaction.member?.roles?.highest?.position;
-        const targetHighest = targetMember.roles?.highest?.position;
-        if (
-            typeof callerHighest === 'number' &&
-            typeof targetHighest === 'number' &&
-            targetHighest >= callerHighest &&
-            interaction.user.id !== interaction.guild?.ownerId
-        ) {
+        if (!canModerateMember(interaction, targetMember)) {
             return interaction.reply({
                 content: `${emojis.error} ${interaction.t('commands.moderation_common.cant_action_higher_role')}`,
                 flags: MessageFlags.Ephemeral,
@@ -73,7 +67,7 @@ module.exports = {
         await interaction.deferReply();
 
         try {
-            const success = await MariaModDB.addWarning(
+            const success = await ModerationDB.addWarning(
                 interaction.guild.id,
                 targetUser.id,
                 interaction.user.id,
@@ -87,7 +81,7 @@ module.exports = {
             }
 
             // Thêm bản ghi mod log
-            await MariaModDB.addModLog(
+            await ModerationDB.addModLog(
                 interaction.guild.id,
                 targetUser.id,
                 interaction.user.id,
@@ -95,16 +89,12 @@ module.exports = {
                 { reason }
             );
 
-            const warningCount = await MariaModDB.getWarningCount(
+            const warningCount = await ModerationDB.getWarningCount(
                 interaction.guild.id,
                 targetUser.id
             );
 
-            const prompt = prompts.moderation.warning
-                .replace('${username}', targetUser.username)
-                .replace('${reason}', reason)
-                .replace('${warningCount}', warningCount);
-            const aiResponsePromise = ConversationService.getOneTimeCompletion(prompt);
+            const aiResponsePromise = generateModMessage(interaction, 'warning', { username: targetUser.username, reason, warningCount });
             const aiResponse = await aiResponsePromise;
 
             await interaction.editReply({

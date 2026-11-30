@@ -1,8 +1,8 @@
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
-const MariaModDB = require('../services/database/MariaModDB.js');
+const { getGuildVoiceSettings } = require('../utils/guild/guildSettings.js');
+const LVoiceDB = require('../services/database/maria/LVoiceDB');
 const AICore = require('../services/ai/AICore.js');
 const i18nManager = require('../services/i18n/i18nManager');
-const { getGuildVoiceSettings } = require('../utils/guild/guildLocale.js');
 const { hasChannelPermission } = require('../utils/discord/permissionUtils.js');
 const prompts = require('../config/prompts.js');
 const emojis = require('../config/emojis.js');
@@ -57,12 +57,12 @@ function canSendGreetingToChannel(guild, channel, wasTrackedTemp) {
 
 async function removeTrackedVoiceChannel(channelId) {
   activeVoiceChannels.delete(channelId);
-  await MariaModDB.removeActiveVoice(channelId);
+  await LVoiceDB.removeActive(channelId);
 }
 
 async function loadLVoiceCache() {
   try {
-    const configs = await MariaModDB.getAllLVoiceConfigs();
+    const configs = await LVoiceDB.getAllConfigs();
     for (const config of configs) {
       creatorChannels.set(config.creatorChannelId, {
         guildId: config.guildId,
@@ -73,7 +73,7 @@ async function loadLVoiceCache() {
       });
     }
 
-    const actives = await MariaModDB.getAllActiveVoices();
+    const actives = await LVoiceDB.getAllActive();
     for (const active of actives) {
       activeVoiceChannels.set(active.channelId, {
         guildId: active.guildId,
@@ -151,21 +151,17 @@ async function sendVoiceGreeting(eventType, member, voiceChannel, locale = 'vi')
     ? prompts.voiceGreeting.join
     : prompts.voiceGreeting.leave;
 
-  const prompt = promptTemplate
-    .replace('${memberName}', memberName)
-    .replace('${channelName}', channelName);
+  const prompt = AICore.renderTemplate(promptTemplate, { memberName, channelName });
 
   const languageName = i18nManager.t('system.lang_name', locale) || (locale === 'en' ? 'English' : 'Vietnamese');
   const messages = [
-    { role: 'system', content: prompts.system.main.replace(/\$\{language\}/g, languageName) },
+    { role: 'system', content: AICore.buildSystemPrompt(languageName) },
     { role: 'user', content: prompt },
   ];
 
   try {
     const result = await AICore.processChatCompletion(messages, {
-      clientType: 'discord',
       max_tokens: 256,
-      stream: false,
     });
 
     if (result?.content) {
@@ -214,7 +210,7 @@ async function createTempVoiceChannel(newState, member, creatorConfig) {
     guildId: guild.id,
     ownerId: member.id,
   });
-  await MariaModDB.addActiveVoice(tempChannel.id, guild.id, member.id);
+  await LVoiceDB.addActive(tempChannel.id, guild.id, member.id);
 
   logger.info('lvoice', `Created temp channel "${channelName}" for ${member.user.tag} in ${guild.name}`);
 }

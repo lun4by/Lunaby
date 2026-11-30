@@ -42,12 +42,15 @@ test('leave handler suppresses startup logs, logs known names, and cleans data i
     './commandHandler': {},
     '../services/user/BlacklistService': {},
     '../utils/discord/blacklistUtils': {},
-    '../utils/core/logger.js': { info() {}, error() {} },
-    '../services/database/MariaModDB.js': {
-      async getBotSetting() { return 'log-channel'; },
-      async deleteGuildData(id) { deleted.push(id); },
+    '../utils/core/logger.js': { info() {}, warn() {}, error() {} },
+    '../services/database/maria/BotSettingsDB': {
+      async get() { return 'log-channel'; },
     },
-    '../utils/guild/guildLocale.js': {},
+    '../services/database/maria/GuildSettingsDB': {
+      async deleteAllGuildData(id) { deleted.push(id); return true; },
+    },
+    '../services/database/maria/PrefixDB': { forgetServer() {} },
+    '../utils/guild/guildSettings.js': { invalidateGuildSettingsCache() {} },
     '../utils/discord/permissionUtils.js': {},
   };
   Module._load = function(request, parent, ...args) {
@@ -77,5 +80,9 @@ test('leave handler suppresses startup logs, logs known names, and cleans data i
 
   failLog = true;
   await handler.handleGuildLeave({ client, id: 'failed-log', name: 'Test' });
+  assert.deepEqual(deleted, ['startup-guild', 'known-guild', 'failed-log']);
+
+  // A guild that only went unavailable (Discord outage) keeps its data.
+  await handler.handleGuildLeave({ client, id: 'outage-guild', available: false });
   assert.deepEqual(deleted, ['startup-guild', 'known-guild', 'failed-log']);
 });
