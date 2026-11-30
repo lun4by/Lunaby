@@ -1,7 +1,7 @@
 const logger = require('../../utils/core/logger');
 const { sendStreamingMessage } = require('../../services/ai/StreamingService');
 const { replyChunked } = require('./memoryRequestHandler');
-const { DEFAULT_MODEL } = require('../../config/constants');
+const { DEFAULT_MODEL, DISCORD_MESSAGE_MAX_LENGTH } = require('../../config/constants');
 const Validators = require('../../utils/text/validators');
 const conversationManager = require('../conversationManager');
 const prompts = require('../../config/prompts');
@@ -68,7 +68,7 @@ async function handleChatRequest(message, content, ConversationService, typingCo
       }
 
       typingController?.pause();
-      await replyChunked(message, response);
+      await replaceOrReply(message, streamError?.partialMessage, response);
       typingController?.stop();
 
       await QuotaService.recordMessageUsage(globalUserId, 1);
@@ -83,4 +83,23 @@ async function handleChatRequest(message, content, ConversationService, typingCo
   }
 }
 
-module.exports = { handleChatRequest };
+/**
+ * Put the fallback answer into the half-streamed message when there is one,
+ * so a failed stream does not leave a broken reply next to the real one.
+ */
+async function replaceOrReply(message, partialMessage, text) {
+  if (partialMessage) {
+    try {
+      if (text.length <= DISCORD_MESSAGE_MAX_LENGTH) {
+        await partialMessage.edit(text);
+        return;
+      }
+      await partialMessage.delete();
+    } catch {
+      // message gone or not editable: fall back to a normal reply
+    }
+  }
+  await replyChunked(message, text);
+}
+
+module.exports = { handleChatRequest, replaceOrReply };

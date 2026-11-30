@@ -38,6 +38,29 @@ const FAKE_TOOL_PATTERNS = [
   /waiting for tool|<\|?(tool_call|call|channel)\|?>/i
 ];
 
+/**
+ * A model plan leaked from a tool round ("Attempt another search with English query.").
+ * Matched per sentence, English/ASCII only, so real Vietnamese answers are never touched.
+ */
+const TOOL_PLAN_PATTERNS = [
+  // "Attempt another search with English query", "Try a different engine"
+  /^(?:attempt(?:ing)?|try(?:ing)?|let me|let's|i(?:'ll| will| need to| should| must)|we need to|need to|now)\b.{0,140}\b(?:query|queries|engine|engines|web_search|tool call)\b/i,
+  // "Let me search ...", "I'll look up ..."
+  /^(?:let me|let's|i(?:'ll| will| need to| should| must)|we need to|now i(?:'ll| will))\s+(?:search|look ?up|browse)\b/i
+];
+
+/** Remove leaked tool-plan sentences from the start of a reply. */
+function stripToolPlan(value) {
+  let rest = String(value || '').trimStart();
+  for (;;) {
+    const match = rest.match(/^([^.!?\n]*[.!?]?)\s*/);
+    const sentence = match?.[1]?.trim();
+    if (!sentence || !/^[\x20-\x7E]+$/.test(sentence) || !TOOL_PLAN_PATTERNS.some(re => re.test(sentence))) break;
+    rest = rest.slice(match[0].length);
+  }
+  return rest;
+}
+
 /** Per-turn boilerplate the bot prepends to user prompts; only the latest turn needs it. */
 const USER_BOILERPLATE = [
   /\[Response guidance\][\s\S]*?\[\/Response guidance\]\s*/g
@@ -93,7 +116,13 @@ function cleanHistory(messages, options = {}) {
     const message = turns[i];
     const prev = kept[kept.length - 1];
 
-    if (i !== lastIndex && isFailedAssistantMessage(message)) {
+    let current = message;
+    if (message.role === 'assistant' && typeof message.content === 'string') {
+      const stripped = stripToolPlan(message.content);
+      if (stripped !== message.content.trimStart()) current = { ...message, content: stripped };
+    }
+
+    if (i !== lastIndex && isFailedAssistantMessage(current)) {
       // Drop the failed answer and the question that produced it.
       if (prev?.role === 'user') kept.pop();
       continue;
@@ -101,9 +130,9 @@ function cleanHistory(messages, options = {}) {
 
     // A user turn directly followed by another user turn never got an answer
     // (the request failed). Keep only the newer one instead of merging them.
-    if (message.role === 'user' && prev?.role === 'user') kept.pop();
+    if (current.role === 'user' && prev?.role === 'user') kept.pop();
 
-    kept.push(message);
+    kept.push(current);
   }
 
   let window = kept.slice(-maxMessages);
@@ -131,6 +160,7 @@ function cleanHistory(messages, options = {}) {
 module.exports = {
   cleanHistory,
   isFailedAssistantMessage,
+  stripToolPlan,
   shorten,
   stripBoilerplate
 };
