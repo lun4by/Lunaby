@@ -652,7 +652,6 @@
       "instructions_title": "Instructions",
       "btn_customize": "Customize",
       "menu_clear": "Format",
-      "menu_close": "Close",
       "embed_title": "{{_emoji.locale.settings}} Personalization",
       "embed_desc": "Customize how Lunaby interacts with you.\nSelect an option from the menu below.",
       "not_set": "_Not set_",
