@@ -25,7 +25,9 @@ const ERROR_PATTERNS = [
   /^(xin lỗi|sorry)[,!.]?\s+.{0,60}(không thể xử lý|không khả dụng|không phản hồi|can'?t process|unavailable)/i,
   /^\**\s*(đã\s+xảy ra\s+lỗi|có\s+lỗi\s+xảy ra)/i,
   /^\**\s*(lỗi|error|❌|⚠️)\s*[:!-]/i,
-  /\b(request failed|stream_error|internal server error|bad gateway|service unavailable|ECONNRESET|ETIMEDOUT|status code \d{3})\b/i,
+  // Raw transport errors only when they open the reply ("Request failed with status code 502",
+  // "AxiosError: ETIMEDOUT"), so answers that explain an HTTP status are kept.
+  /^\**\s*(?:[\w.]*error\s*:\s*)?(?:\d{3}\s+)?(request failed|stream_error|internal server error|bad gateway|service unavailable|ECONNRESET|ETIMEDOUT)\b/i,
   /^(yêu cầu|request)\s+.{0,40}(mất quá nhiều thời gian|timed?\s?out|không hợp lệ)/i,
   /^yêu cầu này liên quan đến nội dung vi phạm chính sách/i,
   /^i'?m sorry,? but i can'?t help with that\.?$/i

@@ -23,6 +23,22 @@ test('isFailedAssistantMessage flags error notices, refusals, placeholders and f
     assert.equal(isFailedAssistantMessage(bot(content)), true, content);
   }
 
+  for (const content of [
+    'Request failed with status code 502',
+    'AxiosError: ETIMEDOUT',
+    '503 Service Unavailable'
+  ]) {
+    assert.equal(isFailedAssistantMessage(bot(content)), true, content);
+  }
+
+  for (const content of [
+    'HTTP 503 means Service Unavailable. Retry the request later.',
+    'Mã 502 Bad Gateway nghĩa là proxy nhận phản hồi lỗi từ server phía sau.',
+    'Khi axios báo "Request failed with status code 404", hãy kiểm tra lại URL.'
+  ]) {
+    assert.equal(isFailedAssistantMessage(bot(content)), false, content);
+  }
+
   assert.equal(isFailedAssistantMessage(bot('Lỗi 404 nghĩa là không tìm thấy trang, bạn kiểm tra lại URL nhé.')), false);
   assert.equal(isFailedAssistantMessage(bot('Boss này dùng chiêu diện rộng, nhớ né sang trái.')), false);
   assert.equal(isFailedAssistantMessage(user('Error: Request failed')), false);
