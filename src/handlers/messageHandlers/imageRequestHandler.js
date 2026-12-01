@@ -5,6 +5,15 @@ const QuotaService = require('../../services/user/QuotaService');
 const ErrorHandler = require('../../utils/core/ErrorHandler');
 const emojis = require('../../config/emojis');
 
+/** Image failures in words a user can act on. */
+function imageErrorMessage(error) {
+  const status = error?.status || error?.statusCode || error?.response?.status;
+  if (status === 502 || status === 503) {
+    return 'Tính năng vẽ ảnh đang tạm ngưng do sự cố phía máy chủ. Vui lòng thử lại sau.';
+  }
+  return ErrorHandler.getUserFriendlyMessage(error, 'tạo ảnh');
+}
+
 async function handleImageRequest(message, prompt, typingController = null) {
   const userId = message.author.id;
 
@@ -37,10 +46,10 @@ async function handleImageRequest(message, prompt, typingController = null) {
     await QuotaService.recordImageUsage(userId, 1);
   } catch (error) {
     ErrorHandler.logError('IMAGE', 'Image generation failed', error, 'warn');
-    await message.reply(`${emojis.error} ${ErrorHandler.getUserFriendlyMessage(error, 'tạo ảnh')}`).catch(() => { });
+    await message.reply(`${emojis.error} ${imageErrorMessage(error)}`).catch(() => { });
   } finally {
     typingController?.stop();
   }
 }
 
-module.exports = { handleImageRequest };
+module.exports = { handleImageRequest, imageErrorMessage };

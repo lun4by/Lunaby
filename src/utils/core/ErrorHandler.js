@@ -126,10 +126,14 @@ class ErrorHandler {
         return "Bot không có quyền thực hiện hành động này.";
 
       case this.ERROR_CATEGORIES.API:
-        if (apiInfo.apiMessage) {
+        // 5xx messages describe server internals (often in English): show a plain notice instead.
+        if (apiInfo.status === 502) {
+          return "Dịch vụ AI phía máy chủ đang gặp sự cố. Vui lòng thử lại sau.";
+        }
+        if (apiInfo.status < 500 && apiInfo.apiMessage) {
           return apiInfo.apiMessage;
         }
-        if (apiInfo.apiError) {
+        if (apiInfo.status < 500 && apiInfo.apiError) {
           return apiInfo.apiError;
         }
         if (message.includes("vi phạm") || message.includes("không phù hợp")) {
