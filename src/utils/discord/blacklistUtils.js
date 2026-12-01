@@ -5,13 +5,12 @@ const {
   ChannelType,
 } = require('discord.js');
 const BlacklistService = require('../../services/user/BlacklistService');
+const CooldownStore = require('../../services/system/CooldownStore');
 const logger = require('../core/logger');
 const { hasChannelPermission } = require('./permissionUtils');
 
 const SUPPORT_SERVER_URL = process.env.SUPPORT_SERVER_URL || 'https://discord.gg/NFF7tw2zNQ';
 const DM_NOTIFY_COOLDOWN_MS = 60 * 60 * 1000;
-
-const notifiedUsers = new Map();
 
 function buildSupportServerRow() {
   return new ActionRowBuilder().addComponents(
@@ -22,20 +21,13 @@ function buildSupportServerRow() {
   );
 }
 
+/** One DM per hour per user, counted across all shards when Redis is configured. */
 function shouldNotifyUser(userId) {
-  const now = Date.now();
-  const lastNotifiedAt = notifiedUsers.get(userId) || 0;
-
-  if (now - lastNotifiedAt < DM_NOTIFY_COOLDOWN_MS) {
-    return false;
-  }
-
-  notifiedUsers.set(userId, now);
-  return true;
+  return CooldownStore.acquire(`dm:${userId}`, DM_NOTIFY_COOLDOWN_MS);
 }
 
 async function notifyBlacklistedUser(user, reason = null) {
-  if (!user || user.bot || !shouldNotifyUser(user.id)) {
+  if (!user || user.bot || !(await shouldNotifyUser(user.id))) {
     return false;
   }
 

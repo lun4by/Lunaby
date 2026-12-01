@@ -66,6 +66,7 @@ async function initializeReadyState(client, loadCommands) {
   await Promise.all([
     runStartupStep('MongoDB init', initializeMongo),
     runStartupStep('MariaDB init', initializeMaria),
+    runStartupStep('Redis init', () => require('../services/system/CooldownStore').init()),
     runStartupStep('Command loading', () => loadBotCommands(client, loadCommands)),
     runStartupStep('i18n init', () => require('../services/i18n/i18nManager').init()),
   ]);
