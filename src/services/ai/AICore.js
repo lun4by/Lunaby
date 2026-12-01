@@ -152,7 +152,7 @@ class AICore {
       const result = await this.processChatCompletion([
         { role: "system", content: buildSystemPrompt(language) },
         { role: "user", content: prompt },
-      ], { modelType: "pro", max_tokens: 256, ...config });
+      ], { modelType: "pro", max_tokens: 256, tool_choice: "none", ...config });
       return result.content;
     } catch (error) {
       logger.error("lunaby_api", "One-time completion failed:", error.message);

@@ -299,6 +299,8 @@ class MemoryService {
         temperature: MEMORY_EXTRACTION_TEMPERATURE,
         response_format: EXTRACTION_RESPONSE_FORMAT,
         timeoutMs: EXTRACTION_TIMEOUT_MS,
+        // Internal call: no web search for it.
+        tool_choice: 'none',
       });
 
       const extracted = parseExtraction(result.content);
