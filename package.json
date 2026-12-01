@@ -40,6 +40,7 @@
     "mariadb": "^3.5.5",
     "mongodb": "^7.9.1",
     "opusscript": "^0.1.1",
+    "redis": "^6.4.0",
     "topgg-autoposter": "^2.0.2"
   },
   "devDependencies": {

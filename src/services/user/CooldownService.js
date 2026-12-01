@@ -1,49 +1,33 @@
-const logger = require('../../utils/core/logger');
+const CooldownStore = require('../system/CooldownStore');
 
 const DEFAULT_COOLDOWN = 5;
-const CLEANUP_INTERVAL = 5 * 60 * 1000;
 
-const cooldowns = new Map();
-
-function check(userId, commandName, cooldownSeconds = DEFAULT_COOLDOWN) {
-    const key = `${userId}-${commandName}`;
-    const expiresAt = cooldowns.get(key);
-
-    if (expiresAt && Date.now() < expiresAt) {
-        const remaining = Math.ceil((expiresAt - Date.now()) / 1000);
-        const expiresAtUnix = Math.ceil(expiresAt / 1000);
-        return { onCooldown: true, remaining, expiresAtUnix };
-    }
-
-    return { onCooldown: false, remaining: 0 };
+function cooldownKey(userId, commandName) {
+    return `cd:${userId}:${commandName}`;
 }
 
+/** Cooldown state of `userId` for `commandName`; shared between shards when Redis is configured. */
+async function check(userId, commandName) {
+    const remainingMs = await CooldownStore.ttl(cooldownKey(userId, commandName));
+    if (remainingMs <= 0) {
+        return { onCooldown: false, remaining: 0 };
+    }
+
+    return {
+        onCooldown: true,
+        remaining: Math.ceil(remainingMs / 1000),
+        expiresAtUnix: Math.ceil((Date.now() + remainingMs) / 1000),
+    };
+}
+
+/** Start the cooldown. The returned promise never rejects, so callers may ignore it. */
 function set(userId, commandName, cooldownSeconds = DEFAULT_COOLDOWN) {
-    if (cooldownSeconds <= 0) return;
-    const key = `${userId}-${commandName}`;
-    cooldowns.set(key, Date.now() + cooldownSeconds * 1000);
+    if (cooldownSeconds <= 0) return Promise.resolve();
+    return CooldownStore.set(cooldownKey(userId, commandName), cooldownSeconds * 1000);
 }
-
-function cleanup() {
-    const now = Date.now();
-    let cleaned = 0;
-    for (const [key, expiresAt] of cooldowns) {
-        if (now >= expiresAt) {
-            cooldowns.delete(key);
-            cleaned++;
-        }
-    }
-    if (cleaned > 0) {
-        logger.debug('cooldown', `Cleaned up ${cleaned} expired cooldowns`);
-    }
-}
-
-const cleanupTimer = setInterval(cleanup, CLEANUP_INTERVAL);
-cleanupTimer.unref?.();
 
 module.exports = {
     check,
     set,
-    cleanup,
     DEFAULT_COOLDOWN,
 };

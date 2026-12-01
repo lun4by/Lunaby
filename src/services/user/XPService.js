@@ -1,8 +1,9 @@
 const LevelDB = require('../database/maria/LevelDB');
 const logger = require('../../utils/core/logger');
 
+const CooldownStore = require('../system/CooldownStore');
+
 const COOLDOWN_MS = 60000;
-const MAX_COOLDOWN_ENTRIES = 50000;
 
 /** Total XP needed to reach `level` (level 1 starts at 0). */
 function totalXPForLevel(level) {
@@ -20,35 +21,20 @@ function levelAfterGain(xp, level) {
 }
 
 class XPService {
-  constructor() {
-    // userId -> time the next XP gain is allowed. One map instead of a timer per user.
-    this.cooldowns = new Map();
-  }
-
-  isOnCooldown(userId, now = Date.now()) {
-    const until = this.cooldowns.get(userId);
-    if (until === undefined) return false;
-    if (until > now) return true;
-    this.cooldowns.delete(userId);
-    return false;
-  }
-
-  addCooldown(userId, now = Date.now()) {
-    if (this.cooldowns.size >= MAX_COOLDOWN_ENTRIES) {
-      for (const [id, until] of this.cooldowns) {
-        if (until <= now) this.cooldowns.delete(id);
-      }
-    }
-    this.cooldowns.set(userId, now + COOLDOWN_MS);
+  /**
+   * Start the user's XP cooldown in one atomic step; false while it is still
+   * running, on any shard when Redis is configured.
+   */
+  tryStartCooldown(userId) {
+    return CooldownStore.acquire(`xp:${userId}`, COOLDOWN_MS);
   }
 
   async addXP(message) {
     if (message.author.bot || !message.guild) return null;
     if (message.content.startsWith('!') || message.content.startsWith('/')) return null;
-    if (this.isOnCooldown(message.author.id)) return null;
 
-    // Set before the write so a burst of messages cannot double-count.
-    this.addCooldown(message.author.id);
+    // Taken before the write so a burst of messages cannot double-count.
+    if (!(await this.tryStartCooldown(message.author.id))) return null;
     const xpGained = Math.floor(Math.random() * 10) + 15;
 
     try {

@@ -1,5 +1,14 @@
 # Changelog - Lunaby Bot
 
+## [Unreleased]
+
+### Added
+- **Redis tùy chọn cho cooldown dùng chung giữa các shard** (`REDIS_URL`, `REDIS_KEY_PREFIX`): cooldown lệnh, cooldown nhận XP và giới hạn DM báo blacklist (1 lần/giờ) tính chung cho mọi shard. Không có Redis hoặc Redis lỗi thì dùng bộ nhớ từng shard như trước.
+
+### Changed
+- `CooldownService.check` trả Promise; `CooldownService.cleanup` được bỏ (kho cooldown tự dọn).
+- `XPService.isOnCooldown`/`addCooldown` được thay bằng `tryStartCooldown` (nguyên tử).
+
 ## [3.0.1-native] - 2026-04-07
 
 ### Highlights
