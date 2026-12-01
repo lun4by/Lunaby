@@ -162,6 +162,7 @@ async function sendVoiceGreeting(eventType, member, voiceChannel, locale = 'vi')
   try {
     const result = await AICore.processChatCompletion(messages, {
       max_tokens: 256,
+      tool_choice: 'none',
     });
 
     if (result?.content) {

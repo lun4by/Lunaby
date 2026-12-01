@@ -283,6 +283,8 @@ class MemoryService {
         max_tokens: MEMORY_EXTRACTION_MAX_TOKENS,
         temperature: MEMORY_EXTRACTION_TEMPERATURE,
         timeoutMs: EXTRACTION_TIMEOUT_MS,
+        // Internal call: no web search for it.
+        tool_choice: 'none',
       });
 
       const extracted = parseExtraction(result.content);
