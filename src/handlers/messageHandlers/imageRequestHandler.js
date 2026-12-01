@@ -4,6 +4,7 @@ const ConversationDB = require('../../services/database/mongo/ConversationDB');
 const QuotaService = require('../../services/user/QuotaService');
 const ErrorHandler = require('../../utils/core/ErrorHandler');
 const emojis = require('../../config/emojis');
+const { IMAGE_FILLER_SUBJECT_REGEX } = require('../../config/patterns');
 
 /** Image failures in words a user can act on. */
 function imageErrorMessage(error) {
@@ -24,7 +25,7 @@ async function handleImageRequest(message, prompt, typingController = null) {
       return;
     }
 
-    if (!prompt || prompt.length < 2) {
+    if (!prompt || prompt.length < 2 || IMAGE_FILLER_SUBJECT_REGEX.test(prompt)) {
       await message.reply(`${emojis.error} Bạn muốn mình vẽ gì nào? Hãy diễn tả thật chi tiết chút coi!`);
       return;
     }

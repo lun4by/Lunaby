@@ -13,6 +13,7 @@ const {
 } = require('../../config/constants');
 const {
   IMAGE_COMMAND_REGEX,
+  IMAGE_NOT_ART_REGEX,
   MEMORY_COMMAND_REGEX,
   CODE_COMMAND_REGEX,
   MEMORY_ANALYSIS_SUMMARY_KEYWORDS,
@@ -32,7 +33,8 @@ const MAX_CUSTOM_INSTRUCTIONS_LENGTH = 1500;
 class ChatService {
   detectRequestType(text) {
     const imageMatch = text.match(IMAGE_COMMAND_REGEX);
-    if (imageMatch) return { type: REQUEST_TYPES.IMAGE, match: imageMatch };
+    // "vẽ biểu đồ doanh thu bằng python" is a code request, not a picture.
+    if (imageMatch && !IMAGE_NOT_ART_REGEX.test(imageMatch[1])) return { type: REQUEST_TYPES.IMAGE, match: imageMatch };
 
     const memoryMatch = text.match(MEMORY_COMMAND_REGEX);
     if (memoryMatch) return { type: REQUEST_TYPES.MEMORY, match: memoryMatch };
