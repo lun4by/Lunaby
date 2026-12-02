@@ -27,7 +27,7 @@ manager.on('shardCreate', (shard) => {
     });
 });
 
-// TEMPORARY: one-off MariaDB/MongoDB -> PostgreSQL data migration, before any shard writes.
+// TEMPORARY: one-off MariaDB -> PostgreSQL data migration, before any shard writes.
 // Remove with database/migrations/ once production is migrated.
 const { runStartupMigrations } = require('./database/migrations');
 

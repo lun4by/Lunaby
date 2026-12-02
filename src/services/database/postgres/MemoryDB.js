@@ -61,16 +61,6 @@ class MemoryDB {
   async delete(userId) {
     await db.query('DELETE FROM user_memories WHERE user_id = ?', [userId]);
   }
-
-  /** Write a whole document as-is (used by the MongoDB import script). */
-  async replace(userId, data, { totalMessages = 0, lastInteraction = null } = {}) {
-    await db.query(
-      `INSERT INTO user_memories (user_id, data, total_messages, last_interaction) VALUES (?, ?, ?, ?)
-       ON CONFLICT (user_id) DO UPDATE SET data = EXCLUDED.data, total_messages = EXCLUDED.total_messages,
-         last_interaction = EXCLUDED.last_interaction`,
-      [userId, JSON.stringify(data || {}), totalMessages, lastInteraction]
-    );
-  }
 }
 
 module.exports = new MemoryDB();

@@ -1,10 +1,10 @@
 /**
- * TEMPORARY: runs the one-off data migrations once, at bot startup, before any
- * shard starts. Remove this folder, its call in shard.js and the `mariadb` /
- * `mongodb` optionalDependencies once production is on PostgreSQL.
+ * TEMPORARY: runs the one-off data migration once, at bot startup, before any
+ * shard starts. Remove this folder, its call in shard.js and the `mariadb`
+ * optionalDependency once production is on PostgreSQL.
  *
  * Each migration runs only when its source is configured (MARIADB_HOST +
- * MARIADB_DATABASE, MONGODB_URI) and only until it has succeeded once: success
+ * MARIADB_DATABASE) and only until it has succeeded once: success
  * is recorded in bot_settings, so a restart never copies old data over newer
  * rows again. A failed migration is retried at the next start, and the ones
  * after it wait until it has succeeded. Set
@@ -13,24 +13,17 @@
 const db = require('../../src/services/database/postgres/client');
 const logger = require('../../src/utils/core/logger');
 const mariadbMigration = require('./mariadb-to-postgres');
-const mongoMigration = require('./mongo-to-postgres');
 
 /** Session advisory lock: only one process migrates at a time. */
 const MIGRATION_LOCK_KEY = 7302;
 
-/** In order: MariaDB first (all tables), then MongoDB memories merged into what is there. */
+/** Run in order; one that fails stops the ones after it until it succeeds. */
 const MIGRATIONS = [
   {
     key: 'migration_mariadb_to_postgres',
     name: 'MariaDB -> PostgreSQL',
     isConfigured: mariadbMigration.isConfigured,
     run: (log, env) => mariadbMigration.migrateMariadbToPostgres({ log, env }),
-  },
-  {
-    key: 'migration_mongo_to_postgres',
-    name: 'MongoDB memories -> PostgreSQL',
-    isConfigured: mongoMigration.isConfigured,
-    run: (log, env) => mongoMigration.importMongoToPostgres({ log, env }),
   },
 ];
 
@@ -80,7 +73,7 @@ async function runStartupMigrations({ env = process.env, migrations = MIGRATIONS
       } catch (error) {
         summary.failed.push(migration.name);
         logger.error('migration', `${migration.name} failed, will retry at next start: ${error.message}`);
-        // Later migrations build on this one (Mongo merges into what MariaDB copied): wait for it.
+        // Later migrations may build on this one: wait for it.
         break;
       }
     }
