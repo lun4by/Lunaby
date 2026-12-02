@@ -53,11 +53,10 @@ Khác với các bot sử dụng API Cloud mất phí, việc host Lunaby trên 
    - Sao chép file `example.env` thành `.env`
    - Điền đầy đủ các thông số cấu hình
 
-4. **Import schema MariaDB (bắt buộc):**
+4. **Schema MariaDB:** khi khởi động, bot tự tạo các bảng còn thiếu từ `database/schema/mariadb_schema.sql` (bảng đã có được giữ nguyên), nên user MariaDB cần quyền `CREATE`. Nếu không cấp được quyền này, import schema thủ công:
    ```bash
    mariadb -h <host> -u <user> -p <database> < database/schema/mariadb_schema.sql
    ```
-   > Lunaby không còn tự tạo bảng MariaDB trong runtime. Toàn bộ schema nằm tại `database/schema/mariadb_schema.sql`.
 
 5. **Khởi chạy Bot:**
    ```bash
