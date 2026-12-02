@@ -23,6 +23,7 @@ dist/
 build/
 coverage/
 .nuxt/
+.output/
 
 # Temporary files
 tmp/
