@@ -1,10 +1,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const MaintenanceService = require('../src/services/system/MaintenanceService');
 const {
   MENTION_REACTION,
   isBotMentioned,
   reactToBotMention,
 } = require('../src/handlers/messageHandler');
+
+const originalShouldBlockUser = MaintenanceService.shouldBlockUser;
+test.beforeEach(() => {
+  MaintenanceService.shouldBlockUser = async () => null;
+});
+test.afterEach(() => {
+  MaintenanceService.shouldBlockUser = originalShouldBlockUser;
+});
 
 function createMessage({
   botAuthor = false,

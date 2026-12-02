@@ -11,10 +11,10 @@ const XPService = require('../src/services/user/XPService');
 const CommandNoticeService = require('../src/services/system/CommandNoticeService');
 const SystemNoticeDB = require('../src/services/database/maria/SystemNoticeDB');
 
-test('all 54 commands load and have unique prefix names and aliases', () => {
+test('all 55 commands load and have unique prefix names and aliases', () => {
   const client = { commands: new Collection() };
   const count = loadCommands(client);
-  assert.equal(count, 54);
+  assert.equal(count, 55);
 
   const seenAliases = new Map();
   for (const [cmdName, cmd] of client.commands) {

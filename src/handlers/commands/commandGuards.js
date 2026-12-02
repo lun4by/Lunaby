@@ -1,6 +1,7 @@
 const consentService = require('../../services/user/consentService');
 const { getGuildLocale } = require('../../utils/guild/guildSettings.js');
 const CommandToggleDB = require('../../services/database/maria/CommandToggleDB');
+const MaintenanceService = require('../../services/system/MaintenanceService');
 const RoleService = require('../../services/user/RoleService');
 const CooldownService = require('../../services/user/CooldownService');
 const i18nManager = require('../../services/i18n/i18nManager');
@@ -29,6 +30,11 @@ async function resolveCommandAccess(userId) {
     userRole,
     isPrivileged: RoleService.isPrivilegedRole(userRole),
   };
+}
+
+/** Owner-only commands: restricted strictly to OWNER_ID. */
+function isOwnerCommand(command) {
+  return Boolean(command?.ownerOnly || command?.prefix?.ownerOnly);
 }
 
 /** Bot-admin commands: flagged `adminOnly`, or anything in commands/admin. */
@@ -136,6 +142,20 @@ function getCommandCooldownSeconds(command) {
  * Returns the cooldown to apply after the command ran, or null when denied.
  */
 async function checkCommandAccess({ target, command, commandName, user, member, guildId, channelId, deny }) {
+  const maintenance = await MaintenanceService.shouldBlockUser(user.id);
+  if (maintenance) {
+    await deny(
+      maintenance.reason ? 'system.maintenance_active_reason' : 'system.maintenance_active',
+      maintenance.reason ? { reason: maintenance.reason } : undefined,
+    );
+    return null;
+  }
+
+  if (isOwnerCommand(command) && !MaintenanceService.isOwner(user.id)) {
+    await deny('system.owner_only');
+    return null;
+  }
+
   const { isPrivileged } = await resolveCommandAccess(user.id);
 
   if (isAdminCommand(command) && !isPrivileged) {
@@ -181,6 +201,7 @@ async function checkCommandAccess({ target, command, commandName, user, member, 
 module.exports = {
   checkCommandAccess,
   isAdminCommand,
+  isOwnerCommand,
   bindTranslator,
   ensureCommandCooldown,
   ensureCommandEnabledInChannel,

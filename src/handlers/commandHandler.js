@@ -42,7 +42,8 @@ async function handleCommand(interaction, client) {
           setTimeout(() => interaction.deleteReply().catch(() => { }), info.remaining * 1000);
           return;
         }
-        await interaction.reply({ content: `${emojis.error} ${interaction.t(reasonKey)}`, flags: MessageFlags.Ephemeral });
+        const prefixEmoji = reasonKey.startsWith('system.maintenance_active') ? emojis.warning : emojis.error;
+        await interaction.reply({ content: `${prefixEmoji} ${interaction.t(reasonKey, info)}`, flags: MessageFlags.Ephemeral });
       },
     });
     if (!access) return;

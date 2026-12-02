@@ -4,6 +4,7 @@ const { initializeMongo } = require('../services/database/mongo/setup');
 const { leaveBlacklistedGuilds } = require('../handlers/guildHandler');
 const { deployGlobalCommands, clearLegacyGuildCommands } = require('../services/system/CommandDeployService');
 const CommandsJSONService = require('../services/system/CommandsJSONService');
+const MaintenanceService = require('../services/system/MaintenanceService');
 const { loadLVoiceCache, cleanupZombieChannels } = require('./voiceStateUpdate.js');
 const logger = require('../utils/core/logger.js');
 const { getSystemMetrics } = require('../utils/core/systemMetrics.js');
@@ -27,6 +28,19 @@ async function updatePresence(client, shardId) {
   }
 
   try {
+    const maintenance = await MaintenanceService.getState();
+    if (maintenance.enabled) {
+      await client.user.setPresence({
+        activities: [{
+          name: `Đang bảo trì | Shard ${shardId}`,
+          type: ActivityType.Watching,
+        }],
+        status: 'dnd',
+        afk: false,
+      });
+      return;
+    }
+
     const { cpu, ram } = getSystemMetrics();
 
     await client.user.setPresence({
@@ -102,4 +116,4 @@ async function startbot(client, loadCommands) {
   });
 }
 
-module.exports = { startbot };
+module.exports = { startbot, updatePresence };

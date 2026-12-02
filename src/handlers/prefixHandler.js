@@ -46,7 +46,8 @@ async function handlePrefixMessage(message, client) {
           if (reply) setTimeout(() => reply.delete().catch(() => { }), info.remaining * 1000);
           return;
         }
-        await message.reply(`${emojis.error} ${message.t(reasonKey)}`).catch(() => { });
+        const prefixEmoji = reasonKey.startsWith('system.maintenance_active') ? emojis.warning : emojis.error;
+        await message.reply(`${prefixEmoji} ${message.t(reasonKey, info)}`).catch(() => { });
       },
     });
     if (!access) return true;

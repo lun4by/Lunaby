@@ -12,7 +12,10 @@
     "missing_server_permissions": "Bạn không có đủ quyền trong server để sử dụng lệnh này.",
     "cooldown_wait": "Bạn phải chờ <t:{{expiresAtUnix}}:R> mới được dùng lệnh tiếp!",
     "command_execution_failed": "Đã xảy ra lỗi khi thực thi lệnh này!",
-    "levelup_congrats": "{{_emoji.locale.partyPopper}} Chúc mừng {{user}}! Bạn vừa đạt cấp **{{level}}**!"
+    "levelup_congrats": "{{_emoji.locale.partyPopper}} Chúc mừng {{user}}! Bạn vừa đạt cấp **{{level}}**!",
+    "owner_only": "Lệnh này chỉ dành cho Owner của Bot!",
+    "maintenance_active": "Bot hiện đang trong chế độ bảo trì. Vui lòng quay lại sau!",
+    "maintenance_active_reason": "Bot hiện đang trong chế độ bảo trì.\n> **Lý do:** {{reason}}"
   },
   "commands": {
     "leave": {
@@ -278,6 +281,19 @@
         "invalid_channel": "Vui lòng cung cấp hoặc mention một kênh hợp lệ (VD: `{{prefix}}systemlog #log-channel`).",
         "success": "Đã thiết lập kênh log global thành công tại <#{{id}}>.",
         "error": "Đã xảy ra lỗi khi lưu thiết lập kênh log vào database."
+      },
+      "maintenance": {
+        "owner_only": "Lệnh này chỉ dành cho Owner của Bot!",
+        "enabled": "Đã bật chế độ bảo trì.",
+        "enabled_with_reason": "Đã bật chế độ bảo trì.\n> **Lý do:** {{reason}}",
+        "disabled": "Đã tắt chế độ bảo trì. Bot đã hoạt động bình thường trở lại.",
+        "already_disabled": "Chế độ bảo trì hiện đã tắt sẵn.",
+        "status_on": "**Chế độ bảo trì:** Đang bật\n**Lý do:** {{reason}}\n**Cập nhật:** <t:{{updatedAtUnix}}:R>",
+        "status_on_no_time": "**Chế độ bảo trì:** Đang bật\n**Lý do:** {{reason}}",
+        "status_off": "**Chế độ bảo trì:** Đang tắt",
+        "no_reason": "Không có lý do cụ thể",
+        "usage": "Cách dùng: `{{prefix}}maintenance <on|off|status> [lý do]`",
+        "error": "Đã xảy ra lỗi khi cập nhật chế độ bảo trì."
       }
     },
     "fun": {

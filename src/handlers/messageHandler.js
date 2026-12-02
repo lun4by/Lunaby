@@ -1,4 +1,5 @@
 const ChatService = require('../services/ai/ChatService');
+const MaintenanceService = require('../services/system/MaintenanceService');
 const { createTypingController } = require('../utils/discord/typingUtils');
 const { handleMemoryRequest } = require('./messageHandlers/memoryRequestHandler');
 const { handleChatRequest } = require('./messageHandlers/chatRequestHandler');
@@ -34,6 +35,7 @@ function isBotMentioned(message, client) {
 async function reactToBotMention(message, client) {
   if (message?.author?.bot || !message?.guild) return false;
   if (!isBotMentioned(message, client)) return false;
+  if (await MaintenanceService.shouldBlockUser(message.author.id)) return false;
 
   const me = message.guild.members?.me;
   if (me && !hasChannelPermission(message.channel, me, 'AddReactions')) {
@@ -66,6 +68,18 @@ async function handleMentionMessage(message, client) {
   if (message.author.bot || !message.guild) return;
   if (!message.mentions.users.has(client.user.id)) return;
   if (message.mentions.everyone || message.mentions.roles.size > 0) return;
+
+  const maintenance = await MaintenanceService.shouldBlockUser(message.author.id);
+  if (maintenance) {
+    const notice = typeof message.t === 'function'
+      ? MaintenanceService.formatMaintenanceNotice(message.t, maintenance)
+      : (maintenance.reason
+        ? `Bot hiện đang trong chế độ bảo trì.\n> **Lý do:** ${maintenance.reason}`
+        : 'Bot hiện đang trong chế độ bảo trì. Vui lòng quay lại sau!');
+    await message.reply(`${emojis.warning} ${notice}`).catch(() => { });
+    return;
+  }
+
   if (!(await ensureUserConsent(message, message.author))) return;
 
   const typingController = createTypingController(message.channel).start();

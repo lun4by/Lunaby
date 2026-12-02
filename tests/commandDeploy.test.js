@@ -40,7 +40,7 @@ function withSettings(fn) {
 
 test('global commands deploy once from shard 0 and only when they change', withSettings(async () => {
   const { client, calls } = fakeClient();
-  assert.deepEqual(await deployGlobalCommands(client), { deployed: 54 });
+  assert.deepEqual(await deployGlobalCommands(client), { deployed: 55 });
   assert.equal(calls[0].route, Routes.applicationCommands('100000000000000001'));
   assert.ok(calls[0].body.every((command) => command.contexts?.[0] === 0), 'commands stay out of DMs');
 

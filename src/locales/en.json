@@ -12,7 +12,10 @@
     "missing_server_permissions": "You do not have enough server permissions to use this command.",
     "cooldown_wait": "You must wait until <t:{{expiresAtUnix}}:R> before using this command again!",
     "command_execution_failed": "An error occurred while executing this command!",
-    "levelup_congrats": "{{_emoji.locale.partyPopper}} Congratulations {{user}}! You just reached level **{{level}}**!"
+    "levelup_congrats": "{{_emoji.locale.partyPopper}} Congratulations {{user}}! You just reached level **{{level}}**!",
+    "owner_only": "This command is restricted to the Bot Owner!",
+    "maintenance_active": "The bot is currently in maintenance mode. Please try again later!",
+    "maintenance_active_reason": "The bot is currently in maintenance mode.\n> **Reason:** {{reason}}"
   },
   "commands": {
     "leave": {
@@ -278,6 +281,19 @@
         "invalid_channel": "Please provide or mention a valid channel (e.g. `{{prefix}}systemlog #log-channel`).",
         "success": "Global log channel successfully set to <#{{id}}>.",
         "error": "An error occurred while saving the log channel to the database."
+      },
+      "maintenance": {
+        "owner_only": "This command is restricted to the Bot Owner!",
+        "enabled": "Maintenance mode has been enabled.",
+        "enabled_with_reason": "Maintenance mode has been enabled.\n> **Reason:** {{reason}}",
+        "disabled": "Maintenance mode has been disabled. The bot is back online.",
+        "already_disabled": "Maintenance mode is already disabled.",
+        "status_on": "**Maintenance Mode:** Enabled\n**Reason:** {{reason}}\n**Updated:** <t:{{updatedAtUnix}}:R>",
+        "status_on_no_time": "**Maintenance Mode:** Enabled\n**Reason:** {{reason}}",
+        "status_off": "**Maintenance Mode:** Disabled",
+        "no_reason": "No specific reason",
+        "usage": "Usage: `{{prefix}}maintenance <on|off|status> [reason]`",
+        "error": "An error occurred while updating maintenance mode."
       }
     },
     "fun": {
