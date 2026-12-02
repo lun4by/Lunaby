@@ -1,4 +1,4 @@
-const mongo = require('../database/mongo/client');
+const MemoryDB = require('../database/maria/MemoryDB');
 const ProfileDB = require('../database/maria/ProfileDB');
 const logger = require('../../utils/core/logger');
 const TtlCache = require('../../utils/core/ttlCache');
@@ -7,7 +7,6 @@ const prompts = require('../../config/prompts');
 const SecurityUtils = require('../../utils/security/SecurityUtils');
 const CryptoUtils = require('../../utils/security/CryptoUtils');
 const {
-  COLLECTIONS,
   MEMORY_CACHE_EXPIRY_MS,
   MEMORY_EXTRACTION_MAX_TOKENS,
   MEMORY_EXTRACTION_TEMPERATURE,
@@ -70,7 +69,22 @@ function decryptValue(value, label) {
   }
 }
 
-/** Mongo document -> plain memory object with defaults and decrypted fields. */
+const UNSAFE_PATH_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
+
+/** Set a dotted path (`personalInfo.name`) on a plain object, creating parents. */
+function setPath(target, path, value) {
+  const segments = String(path).split('.');
+  if (!segments.every((segment) => segment && !UNSAFE_PATH_SEGMENTS.has(segment))) return;
+
+  let node = target;
+  for (const segment of segments.slice(0, -1)) {
+    if (!node[segment] || typeof node[segment] !== 'object' || Array.isArray(node[segment])) node[segment] = {};
+    node = node[segment];
+  }
+  node[segments[segments.length - 1]] = value;
+}
+
+/** Stored document -> plain memory object with defaults and decrypted fields. */
 function fromDocument(userId, doc) {
   const base = defaultMemory(userId);
   if (!doc) return base;
@@ -125,25 +139,22 @@ function parseExtraction(content) {
 }
 
 /**
- * Long-term memory per user (MongoDB `user_memories`): facts the bot learned,
+ * Long-term memory per user (MariaDB `user_memories`): facts the bot learned,
  * preferences and stats. Personalization the user sets explicitly
- * (occupation, custom instructions, privacy toggles) lives in MariaDB
- * `user_profiles.extra_data`, shared with the dashboard, and wins over Mongo.
+ * (occupation, custom instructions, privacy toggles) lives in
+ * `user_profiles.extra_data`, shared with the dashboard, and wins over
+ * `user_memories`.
  */
 class MemoryService {
   constructor() {
     this.cache = new TtlCache(MEMORY_CACHE_EXPIRY_MS);
   }
 
-  collection() {
-    return mongo.collection(COLLECTIONS.USER_MEMORIES);
-  }
-
   async getUserMemory(userId) {
     try {
       return await this.cache.wrap(userId, async () => {
         const [doc, personalization] = await Promise.all([
-          this.collection().findOne({ userId }),
+          MemoryDB.get(userId),
           ProfileDB.getPersonalization(userId),
         ]);
         const memory = fromDocument(userId, doc);
@@ -170,7 +181,7 @@ class MemoryService {
    */
   async updateUserMemory(userId, updates) {
     try {
-      const set = { lastUpdated: new Date() };
+      const set = {};
       const mariaUpdates = { personalInfo: {}, privacy: {} };
 
       for (const [key, value] of Object.entries(updates)) {
@@ -180,7 +191,10 @@ class MemoryService {
         if (section === 'privacy' && PRIVACY_FIELDS.includes(field)) mariaUpdates.privacy[field] = value;
       }
 
-      await this.collection().updateOne({ userId }, { $set: set }, { upsert: true });
+      await MemoryDB.update(userId, (data) => {
+        for (const [key, value] of Object.entries(set)) setPath(data, key, value);
+        data.lastUpdated = new Date().toISOString();
+      });
       if (Object.keys(mariaUpdates.personalInfo).length || Object.keys(mariaUpdates.privacy).length) {
         await ProfileDB.mergePersonalization(userId, mariaUpdates);
       }
@@ -248,29 +262,23 @@ class MemoryService {
     const normalized = content.trim().toLowerCase();
     if (memory.memories.some((existing) => String(existing.content).trim().toLowerCase() === normalized)) return false;
 
+    const entry = {
+      id: `mem_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`,
+      content: CryptoUtils.encrypt(content),
+      category: MEMORY_CATEGORIES.includes(category) ? category : 'fact',
+      importance: Math.min(10, Math.max(1, Math.trunc(Number(importance)) || 5)),
+      timestamp: new Date().toISOString(),
+      source,
+      tags: Array.isArray(tags) ? tags.slice(0, 5).map(String) : [],
+    };
+
     try {
-      await this.collection().updateOne(
-        { userId },
-        {
-          $push: {
-            memories: {
-              // Keep only the newest MAX_MEMORIES so the document cannot grow forever.
-              $each: [{
-                id: `mem_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`,
-                content: CryptoUtils.encrypt(content),
-                category: MEMORY_CATEGORIES.includes(category) ? category : 'fact',
-                importance: Math.min(10, Math.max(1, Math.trunc(Number(importance)) || 5)),
-                timestamp: new Date(),
-                source,
-                tags: Array.isArray(tags) ? tags.slice(0, 5).map(String) : [],
-              }],
-              $slice: -MAX_MEMORIES,
-            },
-          },
-          $set: { lastUpdated: new Date() },
-        },
-        { upsert: true }
-      );
+      await MemoryDB.update(userId, (data) => {
+        // Keep only the newest MAX_MEMORIES so the document cannot grow forever.
+        const memories = Array.isArray(data.memories) ? data.memories : [];
+        data.memories = [...memories, entry].slice(-MAX_MEMORIES);
+        data.lastUpdated = entry.timestamp;
+      });
       return true;
     } catch (error) {
       logger.error('memory_service', `Error adding memory for ${userId}:`, error);
@@ -312,20 +320,24 @@ class MemoryService {
         if (value) set[`personalInfo.${field}`] = encryptIfSensitive(field, value);
       }
 
-      const addToSet = {};
+      const additions = {};
       for (const list of PREFERENCE_LISTS) {
         const items = Array.isArray(extracted.preferences?.[list]) ? extracted.preferences[list] : [];
         const safeItems = items.map(safeText).filter(Boolean).slice(0, 5);
-        if (safeItems.length) addToSet[`preferences.${list}`] = { $each: safeItems };
+        if (safeItems.length) additions[list] = safeItems;
       }
 
-      if (Object.keys(set).length || Object.keys(addToSet).length) {
-        await this.collection().updateOne(
-          { userId },
-          { $set: { ...set, lastUpdated: new Date() }, ...(Object.keys(addToSet).length ? { $addToSet: addToSet } : {}) },
-          { upsert: true }
-        );
-        await this.trimPreferences(userId, Object.keys(addToSet));
+      if (Object.keys(set).length || Object.keys(additions).length) {
+        await MemoryDB.update(userId, (data) => {
+          for (const [key, value] of Object.entries(set)) setPath(data, key, value);
+          for (const [list, items] of Object.entries(additions)) {
+            // Add only new items, then keep the newest MAX_PREFERENCE_ITEMS.
+            const current = Array.isArray(data.preferences?.[list]) ? data.preferences[list] : [];
+            const merged = [...current, ...items.filter((item) => !current.includes(item))];
+            setPath(data, `preferences.${list}`, [...new Set(merged)].slice(-MAX_PREFERENCE_ITEMS));
+          }
+          data.lastUpdated = new Date().toISOString();
+        });
         this.cache.delete(userId);
       }
 
@@ -343,22 +355,11 @@ class MemoryService {
     }
   }
 
-  /** Keep preference lists short: drop the oldest items beyond the cap. */
-  async trimPreferences(userId, paths) {
-    if (!paths.length) return;
-    const slice = Object.fromEntries(paths.map((path) => [path, { $each: [], $slice: -MAX_PREFERENCE_ITEMS }]));
-    await this.collection().updateOne({ userId }, { $push: slice });
-  }
-
   /** Count a message. Updates the cached copy instead of dropping it. */
   async recordInteraction(userId) {
     const now = new Date();
     try {
-      await this.collection().updateOne(
-        { userId },
-        { $inc: { 'interactionStats.totalMessages': 1 }, $set: { 'interactionStats.lastInteraction': now } },
-        { upsert: true }
-      );
+      await MemoryDB.recordInteraction(userId, now.getTime());
       const cached = this.cache.get(userId);
       if (cached) {
         cached.interactionStats.totalMessages += 1;
@@ -371,7 +372,7 @@ class MemoryService {
 
   async clearUserMemories(userId) {
     try {
-      await this.collection().deleteOne({ userId });
+      await MemoryDB.delete(userId);
       await ProfileDB.mergePersonalization(userId, {
         personalInfo: { occupation: null, customInstructions: null },
         privacy: { allowSearchHistoryReference: true, allowMemoryStorage: true },

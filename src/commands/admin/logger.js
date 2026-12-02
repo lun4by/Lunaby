@@ -24,7 +24,6 @@ module.exports = {
                 .addChoices(
                     { name: 'COMMAND - Xử lý lệnh', value: 'command' },
                     { name: 'COMMAND_USAGE - User dùng lệnh', value: 'command_usage' },
-                    { name: 'MONGODB - Cơ sở dữ liệu MongoDB', value: 'mongodb' },
                     { name: 'MARIADB - Cơ sở dữ liệu MariaDB', value: 'mariadb' },
                     { name: 'SYSTEM - Hệ thống', value: 'system' },
                     { name: 'GUILD - Guild lifecycle/log', value: 'guild' },

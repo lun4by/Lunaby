@@ -1,15 +1,12 @@
 /**
- * Runs the repositories against real databases. Skipped unless both are set:
+ * Runs the repositories against a real database. Skipped unless set:
  *   LUNABY_TEST_MARIADB=1 MARIADB_HOST=... MARIADB_USER=... MARIADB_PASSWORD=... MARIADB_DATABASE=<empty test db with schema>
- *   LUNABY_TEST_MONGODB_URI=mongodb://.../lunaby_test
- * The databases are written to: never point these at production.
+ * The database is written to: never point this at production.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const runMaria = process.env.LUNABY_TEST_MARIADB === '1';
-const mongoUri = process.env.LUNABY_TEST_MONGODB_URI;
-if (mongoUri) process.env.MONGODB_URI = mongoUri;
 process.env.LUNABY_ENCRYPTION_KEY ||= 'a'.repeat(64);
 
 const uid = (n) => `9${String(Date.now()).slice(-9)}${String(n).padStart(8, '0')}`;
@@ -239,18 +236,28 @@ test('MariaDB repositories', { skip: !runMaria && 'set LUNABY_TEST_MARIADB=1 to 
   });
 });
 
-test('MongoDB conversation history and memory', { skip: !mongoUri && 'set LUNABY_TEST_MONGODB_URI to run' }, async (t) => {
-  const mongo = require('../src/services/database/mongo/client');
-  const { initializeMongo } = require('../src/services/database/mongo/setup');
-  const ConversationDB = require('../src/services/database/mongo/ConversationDB');
+test('MariaDB conversation history and memory', { skip: !runMaria && 'set LUNABY_TEST_MARIADB=1 to run' }, async (t) => {
+  const maria = require('../src/services/database/maria/client');
+  const ConversationDB = require('../src/services/database/maria/ConversationDB');
   const MemoryService = require('../src/services/ai/MemoryService');
   const AICore = require('../src/services/ai/AICore');
   const ProfileDB = require('../src/services/database/maria/ProfileDB');
 
-  await initializeMongo();
-  t.after(() => mongo.close());
+  await maria.connect();
+  await ConversationDB.startCleanup();
+  t.after(async () => {
+    ConversationDB.stopCleanup();
+    await maria.close();
+  });
 
-  // Keep the Mongo tests independent of MariaDB.
+  const countTurns = async (userId) => Number((await maria.query(
+    'SELECT COUNT(*) AS n FROM conversations WHERE user_id = ?', [userId]))[0].n);
+  const rawMemory = async (userId) => {
+    const [row] = await maria.query('SELECT data FROM user_memories WHERE user_id = ?', [userId]);
+    return row ? (typeof row.data === 'string' ? JSON.parse(row.data) : row.data) : null;
+  };
+
+  // Keep these tests independent of user_profiles.
   const originalPersonalization = ProfileDB.getPersonalization;
   const originalMerge = ProfileDB.mergePersonalization;
   ProfileDB.getPersonalization = async () => ({ personalInfo: { customInstructions: 'Gọi mình là sếp' }, privacy: {} });
@@ -272,13 +279,18 @@ test('MongoDB conversation history and memory', { skip: !mongoUri && 'set LUNABY
     const history = await ConversationDB.getHistory(userId);
     assert.equal(history.length, 15);
     assert.deepEqual(history.slice(-2).map((m) => m.content), ['q9', 'a9']);
-    assert.equal(await mongo.collection('conversations').countDocuments({ userId }), 15);
+    assert.equal(await countTurns(userId), 15);
 
     await Promise.all([
       ConversationDB.append(userId, [{ role: 'user', content: 'x' }]),
       ConversationDB.append(userId, [{ role: 'user', content: 'y' }]),
     ]);
-    assert.equal(await mongo.collection('conversations').countDocuments({ userId }), 15, 'concurrent appends retry on index clash');
+    assert.equal(await countTurns(userId), 15, 'concurrent appends are serialized');
+
+    await Promise.all(Array.from({ length: 5 }, (_, i) => ConversationDB.append(userId, [{ role: 'user', content: `p${i}` }])));
+    const contents = (await ConversationDB.getHistory(userId)).map((m) => m.content);
+    assert.equal(contents.length, 15);
+    assert.deepEqual(contents.filter((c) => /^p\d$/.test(c)).sort(), ['p0', 'p1', 'p2', 'p3', 'p4'], 'no concurrent append lost');
 
     await ConversationDB.clear(userId);
     assert.deepEqual(await ConversationDB.getHistory(userId), []);
@@ -286,9 +298,14 @@ test('MongoDB conversation history and memory', { skip: !mongoUri && 'set LUNABY
 
   await t.test('old turns are cleaned up by age', async () => {
     const userId = uid(21);
-    await mongo.collection('conversations').insertOne({ userId, messageIndex: 0, role: 'user', content: 'old', timestamp: 1 });
+    await maria.query(
+      "INSERT INTO conversations (user_id, message_index, role, content, created_at) VALUES (?, 0, 'user', 'old', 1)",
+      [userId]
+    );
+    await ConversationDB.append(userId, [{ role: 'user', content: 'new' }]);
     await ConversationDB.cleanupOld();
-    assert.equal(await mongo.collection('conversations').countDocuments({ userId }), 0);
+    assert.deepEqual((await ConversationDB.getHistory(userId)).map((m) => m.content), ['new']);
+    await ConversationDB.clear(userId);
   });
 
   await t.test('memory: encrypted storage, capped lists, dedupe, background-safe extraction', async () => {
@@ -306,7 +323,7 @@ test('MongoDB conversation history and memory', { skip: !mongoUri && 'set LUNABY
       AICore.processChatCompletion = original;
     }
 
-    const raw = await mongo.collection('user_memories').findOne({ userId });
+    const raw = await rawMemory(userId);
     assert.notEqual(raw.personalInfo.name, 'An', 'name is stored encrypted');
     assert.equal(Object.keys(raw.personalInfo).length, 1, 'only whitelisted personal fields');
     assert.deepEqual(Object.keys(raw.preferences), ['likes']);
@@ -321,12 +338,23 @@ test('MongoDB conversation history and memory', { skip: !mongoUri && 'set LUNABY
     assert.match(context, /học tiếng Nhật/);
 
     await MemoryService.recordInteraction(userId);
-    assert.equal((await MemoryService.getUserMemory(userId)).interactionStats.totalMessages, 1);
+    await MemoryService.recordInteraction(userId);
+    const stats = (await MemoryService.getUserMemory(userId)).interactionStats;
+    assert.equal(stats.totalMessages, 2);
+    assert.ok(stats.lastInteraction instanceof Date);
+    assert.equal((await rawMemory(userId)).personalInfo.name !== 'An', true, 'counter does not touch the document');
+
+    await MemoryService.updateUserMemory(userId, { 'personalInfo.occupation': 'dev', 'privacy.allowMemoryStorage': true, '__proto__.x': 1 });
+    assert.equal((await rawMemory(userId)).personalInfo.occupation, 'dev');
+    assert.equal({}.x, undefined, 'dotted keys cannot pollute prototypes');
 
     for (let i = 0; i < 60; i++) {
       await MemoryService.addMemory(userId, { content: `fact ${i}` });
     }
-    assert.equal((await mongo.collection('user_memories').findOne({ userId })).memories.length, 50);
+    const stored = await rawMemory(userId);
+    assert.equal(stored.memories.length, 50);
+    assert.equal(stored.memories.at(-1).content !== 'fact 59', true, 'memory content is stored encrypted');
+    assert.deepEqual((await MemoryService.getUserMemory(userId)).memories.slice(-1).map((m) => m.content), ['fact 59'], 'newest kept');
 
     assert.equal(await MemoryService.clearUserMemories(userId), true);
     assert.equal((await MemoryService.getUserMemory(userId)).memories.length, 0);

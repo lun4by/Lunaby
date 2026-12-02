@@ -1,4 +1,4 @@
-const ConversationDB = require('../database/mongo/ConversationDB');
+const ConversationDB = require('../database/maria/ConversationDB');
 const MemoryService = require('./MemoryService');
 const AICore = require('./AICore');
 const prompts = require('../../config/prompts');

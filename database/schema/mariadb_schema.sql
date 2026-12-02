@@ -202,3 +202,26 @@ CREATE TABLE IF NOT EXISTS system_notices (
   INDEX idx_notice_window (is_active, starts_at, expires_at),
   INDEX idx_notice_guild (guild_id, is_active, expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- AI chat history: the last turns per user, oldest pruned on write, all turns
+-- older than MAX_CONVERSATION_AGE_MS removed by a periodic cleanup.
+CREATE TABLE IF NOT EXISTS conversations (
+  user_id VARCHAR(32) NOT NULL,
+  message_index INT UNSIGNED NOT NULL,
+  role ENUM('user', 'assistant') NOT NULL,
+  content MEDIUMTEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, message_index),
+  INDEX idx_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- AI long-term memory, one row per user. `data` holds personalInfo (sensitive
+-- fields encrypted), preferences, memories (content encrypted), currentContext
+-- and privacy. The message counter has its own columns so it can be bumped
+-- without rewriting the JSON.
+CREATE TABLE IF NOT EXISTS user_memories (
+  user_id VARCHAR(32) NOT NULL PRIMARY KEY,
+  data JSON NOT NULL DEFAULT ('{}'),
+  total_messages INT UNSIGNED NOT NULL DEFAULT 0,
+  last_interaction BIGINT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

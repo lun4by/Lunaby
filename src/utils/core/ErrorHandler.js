@@ -34,7 +34,7 @@ class ErrorHandler {
       return this.ERROR_CATEGORIES.VALIDATION;
     }
 
-    if (message.includes("database") || message.includes("mongodb") || message.includes("collection")) {
+    if (message.includes("database") || message.includes("mariadb") || message.includes("sqlstate")) {
       return this.ERROR_CATEGORIES.DATABASE;
     }
 
