@@ -1,7 +1,7 @@
 /**
  * Clean conversation history right before it is sent to the API.
  *
- * Stored history (MongoDB / in-memory buffer) is never modified. One failed
+ * Stored history (MariaDB / in-memory buffer) is never modified. One failed
  * turn used to poison every later reply: the model either answered the failed
  * question again (orphaned user turns were merged into the next one) or copied
  * an error/refusal it had "said" earlier. This module removes those turns and

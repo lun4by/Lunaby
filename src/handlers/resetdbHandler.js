@@ -1,5 +1,5 @@
 const { MessageFlags } = require('discord.js');
-const { resetConversations } = require('../services/database/mongo/setup');
+const ConversationDB = require('../services/database/maria/ConversationDB');
 const ProfileDB = require('../services/database/maria/ProfileDB');
 const consentService = require('../services/user/consentService');
 const emojis = require('../config/emojis.js');
@@ -26,7 +26,7 @@ async function handleResetdbInteraction(interaction) {
         components: [],
       });
 
-      const success = await resetConversations();
+      const success = await ConversationDB.clearAll();
 
       if (success) {
         await interaction.editReply({

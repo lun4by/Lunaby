@@ -42,11 +42,6 @@ module.exports = {
     user: 5,
   },
 
-  COLLECTIONS: {
-    CONVERSATIONS: 'conversations',
-    CONVERSATION_META: 'conversation_meta',
-    USER_MEMORIES: 'user_memories',
-  },
   REQUEST_TYPES: {
     IMAGE: 'image',
     MEMORY: 'memory',

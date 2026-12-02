@@ -38,7 +38,6 @@
     "lunaby-canvas": "github:lun4by/Lunaby-canvas",
     "lunaby-sdk": "^2.1.1",
     "mariadb": "^3.5.5",
-    "mongodb": "^7.9.1",
     "opusscript": "^0.1.1",
     "topgg-autoposter": "^2.0.2"
   },

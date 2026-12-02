@@ -1,6 +1,6 @@
 const { AttachmentBuilder } = require('discord.js');
 const AICore = require('../../services/ai/AICore');
-const ConversationDB = require('../../services/database/mongo/ConversationDB');
+const ConversationDB = require('../../services/database/maria/ConversationDB');
 const QuotaService = require('../../services/user/QuotaService');
 const ErrorHandler = require('../../utils/core/ErrorHandler');
 const emojis = require('../../config/emojis');

@@ -12,6 +12,7 @@ const REQUIRED_TABLES = [
   'guild_settings', 'command_toggles', 'bot_settings',
   'mod_settings', 'mod_warnings', 'mod_logs',
   'lvoice_config', 'lvoice_active', 'system_notices',
+  'conversations', 'user_memories',
 ];
 
 class MariaClient {
