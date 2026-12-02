@@ -3,7 +3,7 @@
 <div align="center">
   <img src="https://cdn.lunie.dev/Lunaby/avatar.png" alt="Ảnh đại diện bot Lunaby" width="200" height="200" style="border-radius: 50%;">
   <br>
-  <em>Cơ Lãnh Âm hiện thân - Trợ lý AI thanh cao và dịu dàng dành cho Discord của bạn</em>
+  <em>Trợ lý AI thanh cao và dịu dàng dành cho Discord của bạn</em>
 </div>
 
 ---
