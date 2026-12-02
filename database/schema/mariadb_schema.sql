@@ -1,5 +1,6 @@
 -- Lunaby MariaDB schema
--- Apply manually before starting bot:
+-- The bot creates missing tables from this file at startup (existing tables are
+-- left as they are). It can also be applied manually:
 --   mariadb -h <host> -u <user> -p <database> < database/schema/mariadb_schema.sql
 
 -- image_blacklist was removed: image prompts are checked by LunabyAPI.

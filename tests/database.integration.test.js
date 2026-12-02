@@ -37,6 +37,13 @@ test('MariaDB repositories', { skip: !runMaria && 'set LUNABY_TEST_MARIADB=1 to 
     await assert.rejects(maria.ensureSchema(['no_such_table']), /Missing MariaDB tables: no_such_table/);
   });
 
+  await t.test('schema check creates a missing table from the schema file', async () => {
+    await maria.query('DROP TABLE IF EXISTS lvoice_active');
+    assert.deepEqual(await maria.missingTables(['lvoice_active']), ['lvoice_active']);
+    await maria.ensureSchema();
+    assert.deepEqual(await maria.missingTables(['lvoice_active']), []);
+  });
+
   await t.test('guild settings: defaults without a row, upsert, vote channels, delete', async () => {
     const guildId = uid(1);
     const defaults = await GuildSettingsDB.get(guildId);

@@ -1,7 +1,11 @@
+const fs = require('fs');
+const path = require('path');
 const mariadb = require('mariadb');
 const logger = require('../../../utils/core/logger');
 
 const SCHEMA_SQL_PATH = 'database/schema/mariadb_schema.sql';
+const SCHEMA_SQL_FILE = path.join(__dirname, '../../../..', SCHEMA_SQL_PATH);
+const CREATE_TABLE_PATTERN = /^CREATE TABLE IF NOT EXISTS\s+`?(\w+)`?/i;
 
 /** Every table the bot reads or writes. Checked once at startup. */
 const REQUIRED_TABLES = [
@@ -14,6 +18,21 @@ const REQUIRED_TABLES = [
   'lvoice_config', 'lvoice_active', 'system_notices',
   'conversations', 'user_memories',
 ];
+
+/** table name -> its CREATE TABLE IF NOT EXISTS statement from the schema file. */
+function schemaStatements(file = SCHEMA_SQL_FILE) {
+  const sql = fs.readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('--'))
+    .join('\n');
+
+  const statements = new Map();
+  for (const statement of sql.split(';').map((part) => part.trim())) {
+    const match = statement.match(CREATE_TABLE_PATTERN);
+    if (match) statements.set(match[1], statement);
+  }
+  return statements;
+}
 
 class MariaClient {
   constructor() {
@@ -85,16 +104,42 @@ class MariaClient {
     }
   }
 
-  /** Fail fast with a clear message when the schema has not been imported. */
-  async ensureSchema(tables = REQUIRED_TABLES) {
+  async missingTables(tables) {
     const rows = await this.query(
       'SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()'
     );
     const existing = new Set(rows.map((row) => row.name));
-    const missing = tables.filter((table) => !existing.has(table));
+    return tables.filter((table) => !existing.has(table));
+  }
+
+  /**
+   * Make sure every table the bot uses exists. Missing ones are created from
+   * the CREATE TABLE IF NOT EXISTS statements in the schema file; existing
+   * tables are never touched. Throws when a table is still missing after that
+   * (no statement for it, or the user lacks the CREATE privilege).
+   */
+  async ensureSchema(tables = REQUIRED_TABLES) {
+    const missing = await this.missingTables(tables);
 
     if (missing.length) {
-      throw new Error(`Missing MariaDB tables: ${missing.join(', ')}. Import schema first: ${SCHEMA_SQL_PATH}`);
+      const statements = schemaStatements();
+      const created = [];
+      for (const table of missing) {
+        const sql = statements.get(table);
+        if (!sql) continue;
+        try {
+          await this.query(sql);
+          created.push(table);
+        } catch (error) {
+          logger.error('mariadb', `Could not create table ${table}: ${error.message}`);
+        }
+      }
+      if (created.length) logger.info('mariadb', `Created missing tables: ${created.join(', ')}`);
+
+      const stillMissing = await this.missingTables(tables);
+      if (stillMissing.length) {
+        throw new Error(`Missing MariaDB tables: ${stillMissing.join(', ')}. Import schema first: ${SCHEMA_SQL_PATH}`);
+      }
     }
     logger.info('mariadb', `Schema validated (${tables.length} tables)`);
   }
@@ -109,3 +154,4 @@ class MariaClient {
 
 module.exports = new MariaClient();
 module.exports.REQUIRED_TABLES = REQUIRED_TABLES;
+module.exports.schemaStatements = schemaStatements;
