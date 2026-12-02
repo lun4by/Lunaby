@@ -1,5 +1,5 @@
 const { Events } = require("discord.js");
-const { handleMentionMessage } = require("../handlers/messageHandler");
+const { handleMentionMessage, reactToBotMention } = require("../handlers/messageHandler");
 const { handlePrefixMessage } = require("../handlers/prefixHandler");
 const XPService = require("../services/user/XPService");
 const { generateLevelUpCard } = require("../services/canvas/levelUpCanvas");
@@ -39,6 +39,8 @@ function setupMessageCreateEvent(client) {
       if (!(await ensureMessageAllowed(message, context))) {
         return;
       }
+
+      void reactToBotMention(message, client);
 
       const xpResult = await XPService.addXP(message);
       try {

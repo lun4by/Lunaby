@@ -4,10 +4,50 @@ const { handleMemoryRequest } = require('./messageHandlers/memoryRequestHandler'
 const { handleChatRequest } = require('./messageHandlers/chatRequestHandler');
 const { handleImageRequest } = require('./messageHandlers/imageRequestHandler');
 const { ensureUserConsent } = require('./commands/commandGuards');
+const { hasChannelPermission } = require('../utils/discord/permissionUtils');
 const ErrorHandler = require('../utils/core/ErrorHandler');
 const logger = require('../utils/core/logger');
 const emojis = require('../config/emojis');
 const { REQUEST_TYPES } = require('../config/constants');
+
+const MENTION_REACTION = '👀';
+
+/** Whether the message mentions the bot directly, via @here/@everyone, or via one of the bot's roles. */
+function isBotMentioned(message, client) {
+  const botId = client?.user?.id;
+  if (!botId || !message?.mentions) return false;
+  if (message.mentions.everyone) return true;
+  if (message.mentions.users?.has?.(botId)) return true;
+
+  const mentionedRoles = message.mentions.roles;
+  const botRoles = message.guild?.members?.me?.roles?.cache;
+  if (mentionedRoles?.size > 0 && botRoles) {
+    for (const roleId of mentionedRoles.keys()) {
+      if (botRoles.has(roleId)) return true;
+    }
+  }
+
+  return false;
+}
+
+/** Auto-react with 👀 whenever the bot is mentioned (direct, @here, @everyone, or bot role). */
+async function reactToBotMention(message, client) {
+  if (message?.author?.bot || !message?.guild) return false;
+  if (!isBotMentioned(message, client)) return false;
+
+  const me = message.guild.members?.me;
+  if (me && !hasChannelPermission(message.channel, me, 'AddReactions')) {
+    return false;
+  }
+
+  try {
+    await message.react(MENTION_REACTION);
+    return true;
+  } catch (error) {
+    logger.debug('chat', `Failed to react to mention in channel ${message.channelId}: ${error.message}`);
+    return false;
+  }
+}
 
 /** Replace user mentions with display names and drop the bot's own mention. */
 function normalizeMentions(content, message, client) {
@@ -56,4 +96,9 @@ async function handleMentionMessage(message, client) {
   }
 }
 
-module.exports = { handleMentionMessage };
+module.exports = {
+  MENTION_REACTION,
+  handleMentionMessage,
+  isBotMentioned,
+  reactToBotMention,
+};
