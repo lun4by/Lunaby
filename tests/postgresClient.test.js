@@ -33,3 +33,31 @@ test('poolConfig turns TLS on for remote hosts only, DATABASE_SSL overrides', (t
   process.env.DATABASE_SSL = 'false';
   assert.equal(poolConfig().ssl, false);
 });
+
+test('DATABASE_SSL_CA verifies against that CA and sslmode in the URL cannot override it', (t) => {
+  const keys = ['DATABASE_URL', 'DATABASE_SSL', 'DATABASE_SSL_CA'];
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  t.after(() => {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  });
+  delete process.env.DATABASE_SSL;
+
+  const pem = '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----';
+  process.env.DATABASE_URL = 'postgres://u:p@pg-x.aivencloud.com:26432/lunaby?sslmode=require';
+  process.env.DATABASE_SSL_CA = pem.replace(/\n/g, '\\n'); // as a one-line config var
+  const config = poolConfig();
+  assert.deepEqual(config.ssl, { rejectUnauthorized: true, ca: pem });
+  assert.equal(config.connectionString, 'postgres://u:p@pg-x.aivencloud.com:26432/lunaby');
+
+  const file = require('path').join(require('os').tmpdir(), `lunaby-ca-${process.pid}.pem`);
+  require('fs').writeFileSync(file, pem);
+  t.after(() => require('fs').rmSync(file, { force: true }));
+  process.env.DATABASE_SSL_CA = file;
+  assert.equal(poolConfig().ssl.ca, pem);
+
+  process.env.DATABASE_SSL = 'false';
+  assert.equal(poolConfig().ssl, false);
+});

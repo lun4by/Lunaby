@@ -50,6 +50,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     databaseUrl: process.env.DATABASE_URL || '',
     databaseSsl: process.env.DATABASE_SSL || '',
+    databaseSslCa: process.env.DATABASE_SSL_CA || '',
     public: {
       appName: 'Lunaby Dashboard',
       posthogKey: process.env.NUXT_PUBLIC_POSTHOG_KEY || '',

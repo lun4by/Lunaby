@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import pg from 'pg'
 
 const { Pool, types } = pg
@@ -12,8 +13,29 @@ function isLocalHost(host?: string) {
   return !host || host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.startsWith('/')
 }
 
-/** Same rules as the bot: TLS on for remote hosts, DATABASE_SSL=false|true|strict overrides. */
-function sslFor(connectionString: string, setting: string) {
+function readCa(value: string) {
+  const text = value.trim()
+  if (!text) return undefined
+  if (text.includes('-----BEGIN')) return text.replace(/\\n/g, '\n')
+  return readFileSync(text, 'utf8')
+}
+
+/** Drop sslmode & co.: pg lets them replace the `ssl` option (and the CA). */
+function stripSslParams(connectionString: string) {
+  try {
+    const url = new URL(connectionString)
+    for (const key of [...url.searchParams.keys()]) {
+      if (key.startsWith('ssl') || key === 'uselibpqcompat') url.searchParams.delete(key)
+    }
+    return url.toString()
+  }
+  catch {
+    return connectionString
+  }
+}
+
+/** Same rules as the bot: TLS on for remote hosts, DATABASE_SSL=false|true|strict and DATABASE_SSL_CA override. */
+function sslFor(connectionString: string, setting: string, caValue: string) {
   let host: string | undefined
   try {
     host = new URL(connectionString).hostname
@@ -24,6 +46,8 @@ function sslFor(connectionString: string, setting: string) {
 
   const value = setting.toLowerCase()
   if (value === 'false' || value === '0') return false
+  const ca = readCa(caValue)
+  if (ca) return { rejectUnauthorized: true, ca }
   if (value === 'strict') return { rejectUnauthorized: true }
   if (value === 'true' || !isLocalHost(host)) return { rejectUnauthorized: false }
   return false
@@ -37,12 +61,13 @@ export function getPool() {
   const config = useRuntimeConfig()
   // Read at run time too: runtimeConfig is fixed at build time, and Heroku can
   // rotate DATABASE_URL (credentials, maintenance) without a rebuild.
-  const connectionString = String(process.env.DATABASE_URL || config.databaseUrl || '')
+  const connectionString = stripSslParams(String(process.env.DATABASE_URL || config.databaseUrl || ''))
   const sslSetting = String(process.env.DATABASE_SSL || config.databaseSsl || '')
+  const sslCa = String(process.env.DATABASE_SSL_CA || config.databaseSslCa || '')
 
   pool = new Pool({
     connectionString: connectionString || undefined,
-    ssl: sslFor(connectionString, sslSetting),
+    ssl: sslFor(connectionString, sslSetting, sslCa),
     max: 8,
     connectionTimeoutMillis: 10000,
   })

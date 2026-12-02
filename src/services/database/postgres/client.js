@@ -78,13 +78,57 @@ function isLocalHost(host) {
 }
 
 /**
+ * DATABASE_SSL_CA: the server's CA certificate, as PEM text (\\n escapes are
+ * fine, for config vars) or a path to a .pem file. With it the certificate is
+ * verified against that CA (e.g. Aiven's project CA).
+ */
+function readCa(value) {
+  if (!value) return undefined;
+  const text = String(value).trim();
+  if (text.includes('-----BEGIN')) return text.replace(/\\n/g, '\n');
+  return fs.readFileSync(text, 'utf8');
+}
+
+/**
+ * TLS options from DATABASE_SSL / DATABASE_SSL_CA, or null when they don't
+ * decide it (then: on for remote hosts, off for local ones).
+ */
+function sslFromSettings(setting, caValue) {
+  const value = String(setting || '').toLowerCase();
+  if (value === 'false' || value === '0') return false;
+  const ca = readCa(caValue);
+  if (ca) return { rejectUnauthorized: true, ca };
+  if (value === 'strict') return { rejectUnauthorized: true };
+  if (value === 'true') return { rejectUnauthorized: false };
+  return null;
+}
+
+/**
+ * Drop sslmode & co. from the URL: pg lets them replace the `ssl` option
+ * (sslmode=require from Aiven would discard the CA), so TLS is set only here.
+ */
+function stripSslParams(connectionString) {
+  if (!connectionString) return connectionString;
+  try {
+    const url = new URL(connectionString);
+    for (const key of [...url.searchParams.keys()]) {
+      if (key.startsWith('ssl') || key === 'uselibpqcompat') url.searchParams.delete(key);
+    }
+    return url.toString();
+  } catch {
+    return connectionString;
+  }
+}
+
+/**
  * DATABASE_URL (set by Heroku Postgres) or the standard PG* variables.
  * TLS is on for remote hosts; managed providers like Heroku use certificates
  * Node does not trust by default, hence rejectUnauthorized: false.
- * DATABASE_SSL=false turns TLS off, DATABASE_SSL=strict verifies the certificate.
+ * DATABASE_SSL=false turns TLS off, DATABASE_SSL=strict verifies the certificate,
+ * DATABASE_SSL_CA verifies it against the given CA.
  */
 function poolConfig() {
-  const connectionString = process.env.DATABASE_URL || undefined;
+  const connectionString = stripSslParams(process.env.DATABASE_URL || undefined);
   let host = process.env.PGHOST;
   if (connectionString) {
     try {
@@ -94,12 +138,8 @@ function poolConfig() {
     }
   }
 
-  const sslSetting = String(process.env.DATABASE_SSL || '').toLowerCase();
-  let ssl;
-  if (sslSetting === 'false' || sslSetting === '0') ssl = false;
-  else if (sslSetting === 'strict') ssl = { rejectUnauthorized: true };
-  else if (sslSetting === 'true' || !isLocalHost(host)) ssl = { rejectUnauthorized: false };
-  else ssl = false;
+  let ssl = sslFromSettings(process.env.DATABASE_SSL, process.env.DATABASE_SSL_CA);
+  if (ssl === null) ssl = isLocalHost(host) ? false : { rejectUnauthorized: false };
 
   return {
     connectionString,
