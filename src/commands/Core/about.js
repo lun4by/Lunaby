@@ -7,6 +7,7 @@ const {
 const packageJson = require('../../../package.json');
 const { createLunabyEmbed } = require('../../utils/discord/embedUtils');
 const { SUPPORT_SERVER_URL } = require('../../utils/discord/blacklistUtils');
+const { formatNumber } = require('../../utils/text/string');
 
 const DISCORD_BOT_PERMISSIONS = process.env.DISCORD_BOT_PERMISSIONS || '0';
 const WEBSITE_URL = process.env.WEBSITE_URL || 'https://lunaby.tech';
@@ -19,11 +20,13 @@ module.exports = {
     cooldown: 5,
 
     async execute(interaction) {
-        let totalServers = interaction.client.guilds.cache.size;
+        let totalUsers = interaction.client.guilds.cache.reduce((sum, guild) => sum + (guild.memberCount || 0), 0);
         if (interaction.client.shard) {
-            const counts = await interaction.client.shard.fetchClientValues('guilds.cache.size').catch(() => null);
+            const counts = await interaction.client.shard.broadcastEval((shardClient) =>
+                shardClient.guilds.cache.reduce((sum, guild) => sum + (guild.memberCount || 0), 0)
+            ).catch(() => null);
             if (Array.isArray(counts)) {
-                totalServers = counts.reduce((acc, count) => acc + count, 0);
+                totalUsers = counts.reduce((acc, count) => acc + count, 0);
             }
         }
 
@@ -36,7 +39,7 @@ module.exports = {
             .setDescription(interaction.t('commands.about.about_text'))
             .addFields(
                 { name: interaction.t('commands.about.version'), value: `\`v${packageJson.version}\``, inline: true },
-                { name: interaction.t('commands.about.servers'), value: `\`${totalServers}\``, inline: true },
+                { name: interaction.t('commands.about.users'), value: `\`${formatNumber(totalUsers)}\``, inline: true },
                 { name: interaction.t('commands.about.developer'), value: '`s4ory`', inline: true },
             )
             .setFooter({ text: `Lunaby v${packageJson.version}` })
