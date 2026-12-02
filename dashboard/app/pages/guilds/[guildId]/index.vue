@@ -16,7 +16,7 @@ await useAsyncData(
   <div class="space-y-6">
     <SectionCard
       title="Guild overview"
-      :description="guildPayload?.guild.label || 'MariaDB-backed configuration summary'"
+      :description="guildPayload?.guild.label || 'PostgreSQL-backed configuration summary'"
       tone="hero"
     >
       <div v-if="loading" class="text-sm text-stone-600">Loading guild payload...</div>
@@ -32,7 +32,7 @@ await useAsyncData(
     </SectionCard>
 
     <div v-if="guildPayload" class="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-      <SectionCard title="Guild config snapshot" description="Các cờ trạng thái chính lấy từ MariaDB.">
+      <SectionCard title="Guild config snapshot" description="Các cờ trạng thái chính lấy từ PostgreSQL.">
         <div class="grid gap-3 sm:grid-cols-2">
           <InfoChip label="Prefix" :value="guildPayload.settings.prefix || 'default'" />
           <InfoChip label="Language" :value="guildPayload.settings.language" />

@@ -62,9 +62,9 @@ function mapGuildSettings(row?: Row): GuildSettingsPayload {
       voteLog: row?.vote_log_channel ?? null,
     },
     settings: {
-      levelUpNotifications: row?.level_up_notifications !== 0,
+      levelUpNotifications: row?.level_up_notifications !== false,
       levelUpChannel: row?.level_up_channel ?? null,
-      useEmbeds: row?.use_embeds !== 0,
+      useEmbeds: row?.use_embeds !== false,
     },
   }
 }
@@ -72,8 +72,8 @@ function mapGuildSettings(row?: Row): GuildSettingsPayload {
 function mapModSettings(row?: Row): ModSettingsPayload {
   return {
     logChannelId: row?.log_channel_id ?? null,
-    modActionLogs: row?.mod_action_logs !== 0,
-    monitorLogs: row?.monitor_logs !== 0,
+    modActionLogs: row?.mod_action_logs !== false,
+    monitorLogs: row?.monitor_logs !== false,
   }
 }
 
@@ -154,7 +154,7 @@ export async function getGuildDashboard(guildId: string): Promise<GuildDashboard
       'SELECT id, action, reason, target_id, moderator_id, created_at FROM mod_logs ORDER BY created_at DESC LIMIT 5',
     ),
     dbQuery<{ language: string | null, count: number }>(
-      'SELECT COALESCE(language, "vi") AS language, COUNT(*) AS count FROM guild_settings GROUP BY COALESCE(language, "vi") ORDER BY count DESC',
+      "SELECT COALESCE(language, 'vi') AS language, COUNT(*) AS count FROM guild_settings GROUP BY COALESCE(language, 'vi') ORDER BY count DESC",
     ),
   ])
 
@@ -222,9 +222,9 @@ export async function saveBotSetting(key: string, value: string, updatedBy: stri
   await dbQuery(
     `INSERT INTO bot_settings (setting_key, setting_value, updated_by)
      VALUES (?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       setting_value = VALUES(setting_value),
-       updated_by = VALUES(updated_by)`,
+     ON CONFLICT (setting_key) DO UPDATE SET
+       setting_value = EXCLUDED.setting_value,
+       updated_by = EXCLUDED.updated_by`,
     [key, value, updatedBy],
   )
 }
@@ -238,8 +238,8 @@ export async function saveGuildSettings(
 ) {
   const { settings, modSettings } = payload
 
-  await dbQuery('INSERT IGNORE INTO guild_settings (guild_id) VALUES (?)', [guildId])
-  await dbQuery('INSERT IGNORE INTO mod_settings (guild_id) VALUES (?)', [guildId])
+  await dbQuery('INSERT INTO guild_settings (guild_id) VALUES (?) ON CONFLICT (guild_id) DO NOTHING', [guildId])
+  await dbQuery('INSERT INTO mod_settings (guild_id) VALUES (?) ON CONFLICT (guild_id) DO NOTHING', [guildId])
 
   await dbQuery(
     `UPDATE guild_settings
@@ -304,12 +304,12 @@ export async function saveLVoiceConfig(guildId: string, payload: LVoicePayload) 
   await dbQuery(
     `INSERT INTO lvoice_config (guild_id, creator_channel_id, category_id, default_name, default_limit, default_bitrate)
      VALUES (?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       creator_channel_id = VALUES(creator_channel_id),
-       category_id = VALUES(category_id),
-       default_name = VALUES(default_name),
-       default_limit = VALUES(default_limit),
-       default_bitrate = VALUES(default_bitrate)`,
+     ON CONFLICT (guild_id) DO UPDATE SET
+       creator_channel_id = EXCLUDED.creator_channel_id,
+       category_id = EXCLUDED.category_id,
+       default_name = EXCLUDED.default_name,
+       default_limit = EXCLUDED.default_limit,
+       default_bitrate = EXCLUDED.default_bitrate`,
     [
       guildId,
       normalizeNullable(payload.creatorChannelId),
@@ -351,9 +351,9 @@ export async function saveUserPersonalization(
     allowMemoryStorage: payload.allowMemoryStorage,
   }
 
-  await dbQuery('INSERT IGNORE INTO user_profiles (user_id) VALUES (?)', [userId])
+  await dbQuery('INSERT INTO user_profiles (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING', [userId])
   await dbQuery(
-    'UPDATE user_profiles SET extra_data = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?',
+    'UPDATE user_profiles SET extra_data = ? WHERE user_id = ?',
     [JSON.stringify(currentExtra), userId],
   )
 }
