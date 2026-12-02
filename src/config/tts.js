@@ -1,6 +1,11 @@
 module.exports = {
   apiBaseUrl: 'https://api.vieneu.io/api/v1',
   voiceId: process.env.VIENEU_VOICE_ID || 'Ngọc Lan',
+  engine: 'v4',
+  outputFormat: 'wav',
+  sampleRate: 48000,
+  streamFormat: 'len32-wav-chunks',
+  maxFrameBytes: 16 * 1024 * 1024,
   maxCharacters: 150,
   idleTimeoutMs: 5 * 60 * 1000,
   requestTimeoutMs: 120 * 1000,
