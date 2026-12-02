@@ -1,6 +1,8 @@
 /**
  * One-off copy of every Lunaby table from the old MariaDB database to PostgreSQL.
+ * TEMPORARY: delete this file (and its startup hook) once production is migrated.
  *
+ * The bot runs it once at startup (see startupMigrations.js). By hand:
  *   npm install --no-save mariadb
  *   MARIADB_HOST=... MARIADB_PORT=3306 MARIADB_USER=... MARIADB_PASSWORD=... MARIADB_DATABASE=lunaby \
  *   DATABASE_URL=postgres://... node database/migrations/mariadb-to-postgres.js [--dry-run] [--truncate]
@@ -15,24 +17,22 @@
  * +00:00): the bot ran on Heroku in UTC, so DATETIME values hold UTC wall time.
  * Encrypted AI memory is copied as-is: keep the same LUNABY_ENCRYPTION_KEY.
  */
-require('dotenv').config();
-
 const db = require('../../src/services/database/postgres/client');
 const { REQUIRED_TABLES } = require('../../src/services/database/postgres/client');
 
-const args = new Set(process.argv.slice(2));
-const dryRun = args.has('--dry-run');
-const truncate = args.has('--truncate');
 const BATCH_SIZE = 500;
 /** Tables with an identity `id`: their sequence must start after the copied ids. */
 const IDENTITY_TABLES = ['mod_warnings', 'mod_logs', 'command_toggles', 'system_notices'];
+
+function isConfigured(env = process.env) {
+  return Boolean(env.MARIADB_HOST && env.MARIADB_DATABASE);
+}
 
 function loadMariadb() {
   try {
     return require('mariadb');
   } catch {
-    console.error('The mariadb package is not installed. Run: npm install --no-save mariadb');
-    process.exit(1);
+    throw new Error('The mariadb package is not installed. Run: npm install --no-save mariadb');
   }
 }
 
@@ -77,7 +77,7 @@ async function postgresColumns(table) {
   return new Map(rows.map((row) => [row.column_name, row.data_type]));
 }
 
-async function insertBatch(table, columns, types, rows) {
+async function insertBatch(table, columns, types, rows, dryRun) {
   if (!rows.length || dryRun) return 0;
   const params = [];
   const tuples = rows.map((row) => {
@@ -97,7 +97,7 @@ async function insertBatch(table, columns, types, rows) {
   return result.affectedRows;
 }
 
-async function copyTable(maria, table) {
+async function copyTable(maria, table, dryRun) {
   const [{ present }] = await maria.query(
     'SELECT COUNT(*) AS present FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
     [table]
@@ -113,16 +113,15 @@ async function copyTable(maria, table) {
   let read = 0;
   let inserted = 0;
   let batch = [];
-  const stream = maria.queryStream(`SELECT * FROM ${table}`);
-  for await (const row of stream) {
+  for await (const row of maria.queryStream(`SELECT * FROM ${table}`)) {
     read++;
     batch.push(row);
     if (batch.length >= BATCH_SIZE) {
-      inserted += await insertBatch(table, columns, types, batch);
+      inserted += await insertBatch(table, columns, types, batch, dryRun);
       batch = [];
     }
   }
-  inserted += await insertBatch(table, columns, types, batch);
+  inserted += await insertBatch(table, columns, types, batch, dryRun);
 
   return { table, read, inserted, dropped };
 }
@@ -134,63 +133,74 @@ async function resetIdentity(table) {
   );
 }
 
-async function main() {
-  if (!process.env.MARIADB_HOST || !process.env.MARIADB_DATABASE) {
-    console.error('Set MARIADB_HOST, MARIADB_USER, MARIADB_PASSWORD and MARIADB_DATABASE for the old database.');
-    process.exit(1);
+function describe(result, dryRun) {
+  if (result.skipped) return `${result.table.padEnd(16)} skipped (${result.skipped})`;
+  const note = result.dropped.length ? ` (columns not in PostgreSQL, ignored: ${result.dropped.join(', ')})` : '';
+  const action = dryRun ? 'would copy all' : `copied ${result.inserted}, skipped ${result.read - result.inserted} existing`;
+  return `${result.table.padEnd(16)} read ${result.read}, ${action}${note}`;
+}
+
+/**
+ * Copy every table. Uses the shared PostgreSQL client (connects it if needed,
+ * leaves it open). Throws when any table failed, after trying all of them.
+ */
+async function migrateMariadbToPostgres({ dryRun = false, truncate = false, log = console.log, env = process.env } = {}) {
+  if (!isConfigured(env)) {
+    throw new Error('Set MARIADB_HOST, MARIADB_USER, MARIADB_PASSWORD and MARIADB_DATABASE for the old database.');
   }
 
   const mariadb = loadMariadb();
   const maria = await mariadb.createConnection({
-    host: process.env.MARIADB_HOST,
-    port: parseInt(process.env.MARIADB_PORT || '3306', 10),
-    user: process.env.MARIADB_USER || 'root',
-    password: process.env.MARIADB_PASSWORD || '',
-    database: process.env.MARIADB_DATABASE,
+    host: env.MARIADB_HOST,
+    port: parseInt(env.MARIADB_PORT || '3306', 10),
+    user: env.MARIADB_USER || 'root',
+    password: env.MARIADB_PASSWORD || '',
+    database: env.MARIADB_DATABASE,
     charset: 'utf8mb4',
-    timezone: process.env.MARIADB_TIMEZONE || '+00:00',
+    timezone: env.MARIADB_TIMEZONE || '+00:00',
     bigIntAsNumber: true,
+    connectTimeout: 20000,
   });
 
-  await db.connect();
+  const failures = [];
   try {
     await db.ensureSchema();
 
     if (truncate && !dryRun) {
       await db.query(`TRUNCATE ${REQUIRED_TABLES.join(', ')} RESTART IDENTITY`);
-      console.log('Emptied the PostgreSQL tables');
+      log('Emptied the PostgreSQL tables');
     }
 
-    let failed = false;
     for (const table of REQUIRED_TABLES) {
       try {
-        const result = await copyTable(maria, table);
-        if (result.skipped) {
-          console.log(`${table.padEnd(16)} skipped (${result.skipped})`);
-          continue;
-        }
-        const note = result.dropped.length ? ` (columns not in PostgreSQL, ignored: ${result.dropped.join(', ')})` : '';
-        const action = dryRun ? 'would copy' : `copied ${result.inserted},`;
-        console.log(`${table.padEnd(16)} read ${result.read}, ${action} ${dryRun ? '' : `skipped ${result.read - result.inserted} existing`}${note}`);
+        log(describe(await copyTable(maria, table, dryRun), dryRun));
       } catch (error) {
-        failed = true;
-        console.error(`${table.padEnd(16)} FAILED: ${error.message}`);
+        failures.push(table);
+        log(`${table.padEnd(16)} FAILED: ${error.message}`);
       }
     }
 
     if (!dryRun) {
       for (const table of IDENTITY_TABLES) await resetIdentity(table);
     }
-    if (failed) process.exitCode = 1;
   } finally {
-    await maria.end();
-    await db.close();
+    await maria.end().catch(() => { });
   }
+
+  if (failures.length) throw new Error(`MariaDB copy failed for: ${failures.join(', ')}`);
 }
 
-main()
-  .then(() => process.exit(process.exitCode || 0))
-  .catch((error) => {
-    console.error('Migration failed:', error);
-    process.exit(1);
-  });
+module.exports = { migrateMariadbToPostgres, isConfigured };
+
+if (require.main === module) {
+  require('dotenv').config({ quiet: true });
+  const args = new Set(process.argv.slice(2));
+  migrateMariadbToPostgres({ dryRun: args.has('--dry-run'), truncate: args.has('--truncate') })
+    .then(() => db.close())
+    .then(() => process.exit(0))
+    .catch(async (error) => {
+      console.error('Migration failed:', error.message);
+      await db.close().catch(() => { });
+      process.exit(1);
+    });
+}
