@@ -1,4 +1,4 @@
-const maria = require('./client');
+const db = require('./client');
 const logger = require('../../../utils/core/logger');
 const TtlCache = require('../../../utils/core/ttlCache');
 
@@ -18,13 +18,13 @@ class CommandToggleDB {
   async getDisabledSet(guildId, channelId) {
     return this.cache.wrap(this.key(guildId, channelId), async () => {
       try {
-        const rows = await maria.query(
+        const rows = await db.query(
           'SELECT command_name FROM command_toggles WHERE guild_id = ? AND channel_id = ?',
           [guildId, channelId]
         );
         return new Set(rows.map((row) => row.command_name));
       } catch (error) {
-        logger.error('mariadb', 'Error getting disabled commands:', error);
+        logger.error('postgres', 'Error getting disabled commands:', error);
         return new Set();
       }
     });
@@ -41,14 +41,15 @@ class CommandToggleDB {
   async disableCommands(guildId, channelId, commandNames, userId) {
     if (!commandNames.length) return true;
     try {
-      await maria.query(
-        `INSERT IGNORE INTO command_toggles (guild_id, channel_id, command_name, updated_by)
-         VALUES ${commandNames.map(() => '(?, ?, ?, ?)').join(', ')}`,
+      await db.query(
+        `INSERT INTO command_toggles (guild_id, channel_id, command_name, updated_by)
+         VALUES ${commandNames.map(() => '(?, ?, ?, ?)').join(', ')}
+         ON CONFLICT DO NOTHING`,
         commandNames.flatMap((name) => [guildId, channelId, name, userId])
       );
       return true;
     } catch (error) {
-      logger.error('mariadb', 'Error disabling commands:', error);
+      logger.error('postgres', 'Error disabling commands:', error);
       return false;
     } finally {
       this.cache.delete(this.key(guildId, channelId));
@@ -57,13 +58,13 @@ class CommandToggleDB {
 
   async enableCommand(guildId, channelId, commandName) {
     try {
-      await maria.query(
+      await db.query(
         'DELETE FROM command_toggles WHERE guild_id = ? AND channel_id = ? AND command_name = ?',
         [guildId, channelId, commandName]
       );
       return true;
     } catch (error) {
-      logger.error('mariadb', 'Error enabling command:', error);
+      logger.error('postgres', 'Error enabling command:', error);
       return false;
     } finally {
       this.cache.delete(this.key(guildId, channelId));
@@ -72,10 +73,10 @@ class CommandToggleDB {
 
   async enableAllCommands(guildId, channelId) {
     try {
-      await maria.query('DELETE FROM command_toggles WHERE guild_id = ? AND channel_id = ?', [guildId, channelId]);
+      await db.query('DELETE FROM command_toggles WHERE guild_id = ? AND channel_id = ?', [guildId, channelId]);
       return true;
     } catch (error) {
-      logger.error('mariadb', 'Error enabling all commands:', error);
+      logger.error('postgres', 'Error enabling all commands:', error);
       return false;
     } finally {
       this.cache.delete(this.key(guildId, channelId));

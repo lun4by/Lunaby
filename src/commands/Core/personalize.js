@@ -263,6 +263,7 @@ async function showPersonalInfoModal(i, userId, interaction) {
             time: 120000,
         });
 
+        await modalInteraction.deferUpdate();
         const occupation = modalInteraction.fields.getTextInputValue('occupation_input').trim();
         const instructions = modalInteraction.fields.getTextInputValue('instructions_input').trim();
 
@@ -272,13 +273,15 @@ async function showPersonalInfoModal(i, userId, interaction) {
         });
 
         const updatedMemory = await MemoryService.getUserMemory(userId);
-        await modalInteraction.update({
+        await modalInteraction.editReply({
             components: buildPersonalizeComponents(interaction, updatedMemory),
         });
     } catch { }
 }
 
 async function handleToggleSearch(i, userId, interaction) {
+    // Acknowledge within Discord's 3 s window; the DB round trips can take longer.
+    await i.deferUpdate();
     const memory = await MemoryService.getUserMemory(userId);
     const current = isPrivacyEnabled(memory?.privacy?.allowSearchHistoryReference);
     const newValue = !current;
@@ -286,7 +289,7 @@ async function handleToggleSearch(i, userId, interaction) {
     const updated = await MemoryService.updatePrivacySettings(userId, { allowSearchHistoryReference: newValue });
     if (!updated) {
         const latestMemory = await MemoryService.getUserMemory(userId);
-        return i.update({
+        return i.editReply({
             components: buildPersonalizeComponents(interaction, latestMemory, {
                 notice: {
                     color: 0xE74C3C,
@@ -297,12 +300,14 @@ async function handleToggleSearch(i, userId, interaction) {
     }
 
     const updatedMemory = await MemoryService.getUserMemory(userId);
-    await i.update({
+    await i.editReply({
         components: buildPersonalizeComponents(interaction, updatedMemory),
     });
 }
 
 async function handleToggleMemory(i, userId, interaction) {
+    // Acknowledge within Discord's 3 s window; the DB round trips can take longer.
+    await i.deferUpdate();
     const memory = await MemoryService.getUserMemory(userId);
     const current = isPrivacyEnabled(memory?.privacy?.allowMemoryStorage);
     const newValue = !current;
@@ -310,7 +315,7 @@ async function handleToggleMemory(i, userId, interaction) {
     const updated = await MemoryService.updatePrivacySettings(userId, { allowMemoryStorage: newValue });
     if (!updated) {
         const latestMemory = await MemoryService.getUserMemory(userId);
-        return i.update({
+        return i.editReply({
             components: buildPersonalizeComponents(interaction, latestMemory, {
                 notice: {
                     color: 0xE74C3C,
@@ -321,7 +326,7 @@ async function handleToggleMemory(i, userId, interaction) {
     }
 
     const updatedMemory = await MemoryService.getUserMemory(userId);
-    await i.update({
+    await i.editReply({
         components: buildPersonalizeComponents(interaction, updatedMemory),
     });
 }
@@ -350,6 +355,7 @@ async function handleButtonClick(i, userId, interaction) {
     }
 
     if (i.customId === 'personalize_clear_confirm') {
+        await i.deferUpdate();
         try {
             const memoryCleared = await MemoryService.clearUserMemories(userId);
             const conversationReset = await ChatService.resetConversation(userId);
@@ -359,7 +365,7 @@ async function handleButtonClick(i, userId, interaction) {
             }
 
             const updatedMemory = await MemoryService.getUserMemory(userId);
-            await i.update({
+            await i.editReply({
                 components: buildPersonalizeComponents(interaction, updatedMemory, {
                     notice: {
                         color: 0x2ECC71,
@@ -374,7 +380,7 @@ async function handleButtonClick(i, userId, interaction) {
         } catch (error) {
             logger.error('personalize', 'Error clearing data:', error);
             const latestMemory = await MemoryService.getUserMemory(userId);
-            await i.update({
+            await i.editReply({
                 components: buildPersonalizeComponents(interaction, latestMemory, {
                     notice: {
                         color: 0xE74C3C,
@@ -384,8 +390,9 @@ async function handleButtonClick(i, userId, interaction) {
             });
         }
     } else if (i.customId === 'personalize_clear_cancel') {
+        await i.deferUpdate();
         const updatedMemory = await MemoryService.getUserMemory(userId);
-        await i.update({
+        await i.editReply({
             components: buildPersonalizeComponents(interaction, updatedMemory),
         });
     }

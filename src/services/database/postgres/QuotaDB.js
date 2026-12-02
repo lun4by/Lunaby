@@ -1,4 +1,4 @@
-const maria = require('./client');
+const db = require('./client');
 
 function mapQuota(row) {
   return {
@@ -20,22 +20,23 @@ const USAGE_COLUMNS = {
 /** Quota rows. Errors propagate so QuotaService can decide how to fail. */
 class QuotaDB {
   async get(userId) {
-    const [row] = await maria.query('SELECT * FROM user_quotas WHERE user_id = ? LIMIT 1', [userId]);
+    const [row] = await db.query('SELECT * FROM user_quotas WHERE user_id = ? LIMIT 1', [userId]);
     return row ? mapQuota(row) : null;
   }
 
   async create(userId, limitPeriod, imageLimitPeriod, now = Date.now()) {
-    await maria.query(
-      `INSERT IGNORE INTO user_quotas (user_id, current_usage, total_usage, limit_period, current_image_usage,
+    await db.query(
+      `INSERT INTO user_quotas (user_id, current_usage, total_usage, limit_period, current_image_usage,
          total_image_usage, image_limit_period, period_start, created_at, updated_at)
-       VALUES (?, 0, 0, ?, 0, 0, ?, ?, ?, ?)`,
+       VALUES (?, 0, 0, ?, 0, 0, ?, ?, ?, ?)
+       ON CONFLICT (user_id) DO NOTHING`,
       [userId, limitPeriod, imageLimitPeriod, now, now, now]
     );
     return this.get(userId);
   }
 
   async resetCurrentUsage(userId, now = Date.now()) {
-    await maria.query(
+    await db.query(
       'UPDATE user_quotas SET current_usage = 0, current_image_usage = 0, period_start = ?, updated_at = ? WHERE user_id = ?',
       [now, now, userId]
     );
@@ -44,21 +45,21 @@ class QuotaDB {
   /** `type` is 'chat' or 'image'. */
   async recordUsage(userId, type, amount, now = Date.now()) {
     const [current, total] = USAGE_COLUMNS[type];
-    await maria.query(
+    await db.query(
       `UPDATE user_quotas SET ${current} = ${current} + ?, ${total} = ${total} + ?, updated_at = ? WHERE user_id = ?`,
       [amount, amount, now, userId]
     );
   }
 
   async addLimit(userId, amount, now = Date.now()) {
-    await maria.query(
+    await db.query(
       'UPDATE user_quotas SET limit_period = GREATEST(0, limit_period + ?), updated_at = ? WHERE user_id = ? AND limit_period != -1',
       [amount, now, userId]
     );
   }
 
   async setLimits(userId, limit, imageLimit, now = Date.now()) {
-    await maria.query(
+    await db.query(
       'UPDATE user_quotas SET limit_period = ?, image_limit_period = ?, updated_at = ? WHERE user_id = ?',
       [limit, imageLimit, now, userId]
     );

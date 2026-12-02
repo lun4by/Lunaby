@@ -1,5 +1,5 @@
 const {SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags} = require('discord.js');
-const CommandToggleDB = require('../../services/database/maria/CommandToggleDB');
+const CommandToggleDB = require('../../services/database/postgres/CommandToggleDB');
 const enabledUtil = require('../../utils/guild/enabledUtil');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis.js');

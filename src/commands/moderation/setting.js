@@ -1,5 +1,5 @@
 const {SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, PermissionsBitField, MessageFlags} = require('discord.js');
-const ModerationDB = require('../../services/database/maria/ModerationDB');
+const ModerationDB = require('../../services/database/postgres/ModerationDB');
 const emojis = require('../../config/emojis.js');
 const logger = require('../../utils/core/logger');
 const { COLORS } = require('../../utils/discord/embedUtils');

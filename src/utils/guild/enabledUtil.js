@@ -1,4 +1,4 @@
-const CommandToggleDB = require('../../services/database/maria/CommandToggleDB');
+const CommandToggleDB = require('../../services/database/postgres/CommandToggleDB');
 const emojis = require('../../config/emojis.js');
 const { COLORS } = require('../discord/embedUtils');
 const { createEmbed } = require('../discord/builderFactory');

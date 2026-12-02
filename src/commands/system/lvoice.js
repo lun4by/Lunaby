@@ -1,5 +1,5 @@
 const {SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags} = require('discord.js');
-const LVoiceDB = require('../../services/database/maria/LVoiceDB');
+const LVoiceDB = require('../../services/database/postgres/LVoiceDB');
 const { creatorChannels } = require('../../events/voiceStateUpdate.js');
 const emojis = require('../../config/emojis.js');
 const logger = require('../../utils/core/logger.js');

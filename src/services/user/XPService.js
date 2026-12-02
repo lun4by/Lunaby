@@ -1,4 +1,4 @@
-const LevelDB = require('../database/maria/LevelDB');
+const LevelDB = require('../database/postgres/LevelDB');
 const logger = require('../../utils/core/logger');
 
 const COOLDOWN_MS = 60000;

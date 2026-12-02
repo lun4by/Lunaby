@@ -1,4 +1,4 @@
-const GuildSettingsDB = require('../../services/database/maria/GuildSettingsDB');
+const GuildSettingsDB = require('../../services/database/postgres/GuildSettingsDB');
 const TtlCache = require('../core/ttlCache');
 
 /**

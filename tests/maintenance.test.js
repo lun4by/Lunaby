@@ -1,13 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const BotSettingsDB = require('../src/services/database/maria/BotSettingsDB');
+const BotSettingsDB = require('../src/services/database/postgres/BotSettingsDB');
 const MaintenanceService = require('../src/services/system/MaintenanceService');
 const maintenanceCommand = require('../src/commands/admin/maintenance');
 const { checkCommandAccess } = require('../src/handlers/commands/commandGuards');
 const { handleMentionMessage, reactToBotMention } = require('../src/handlers/messageHandler');
 const RoleService = require('../src/services/user/RoleService');
 const consentService = require('../src/services/user/consentService');
-const CommandToggleDB = require('../src/services/database/maria/CommandToggleDB');
+const CommandToggleDB = require('../src/services/database/postgres/CommandToggleDB');
 
 function withMockEnv(ownerId, fn) {
   return async () => {

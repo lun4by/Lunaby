@@ -1,4 +1,4 @@
-const PrefixDB = require('../services/database/maria/PrefixDB');
+const PrefixDB = require('../services/database/postgres/PrefixDB');
 const logger = require('../utils/core/logger');
 const emojis = require('../config/emojis');
 const { checkCommandAccess, resolveCommandLocale, setCommandCooldown } = require('./commands/commandGuards');

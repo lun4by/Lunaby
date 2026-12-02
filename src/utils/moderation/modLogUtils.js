@@ -1,4 +1,4 @@
-const ModerationDB = require('../../services/database/maria/ModerationDB');
+const ModerationDB = require('../../services/database/postgres/ModerationDB');
 const logger = require("../core/logger.js");
 const { createEmbed } = require('../discord/builderFactory');
 const FALLBACK_CHANNEL_NAMES = ["mod-logs", "mod-chat", "admin", "bot-logs"];

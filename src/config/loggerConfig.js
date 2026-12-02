@@ -13,7 +13,7 @@ const defaultConfig = {
   },
   categories: {
     command: true, command_usage: true,
-    mariadb: true, system: true,
+    postgres: true, system: true,
     chat: true, api: true, conversation_service: true,
     conversation: true, aicore: true,
     moderation: true, message_event: true,

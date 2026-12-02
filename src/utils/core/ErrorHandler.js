@@ -34,7 +34,7 @@ class ErrorHandler {
       return this.ERROR_CATEGORIES.VALIDATION;
     }
 
-    if (message.includes("database") || message.includes("mariadb") || message.includes("sqlstate")) {
+    if (message.includes("database") || message.includes("postgres") || (error.severity && /^[0-9A-Z]{5}$/.test(String(code)))) {
       return this.ERROR_CATEGORIES.DATABASE;
     }
 

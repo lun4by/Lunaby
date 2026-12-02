@@ -43,13 +43,13 @@ test('leave handler suppresses startup logs, logs known names, and cleans data i
     '../services/user/BlacklistService': {},
     '../utils/discord/blacklistUtils': {},
     '../utils/core/logger.js': { info() {}, warn() {}, error() {} },
-    '../services/database/maria/BotSettingsDB': {
+    '../services/database/postgres/BotSettingsDB': {
       async get() { return 'log-channel'; },
     },
-    '../services/database/maria/GuildSettingsDB': {
+    '../services/database/postgres/GuildSettingsDB': {
       async deleteAllGuildData(id) { deleted.push(id); return true; },
     },
-    '../services/database/maria/PrefixDB': { forgetServer() {} },
+    '../services/database/postgres/PrefixDB': { forgetServer() {} },
     '../utils/guild/guildSettings.js': { invalidateGuildSettingsCache() {} },
     '../utils/discord/permissionUtils.js': {},
   };

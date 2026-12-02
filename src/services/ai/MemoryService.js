@@ -1,5 +1,5 @@
-const MemoryDB = require('../database/maria/MemoryDB');
-const ProfileDB = require('../database/maria/ProfileDB');
+const MemoryDB = require('../database/postgres/MemoryDB');
+const ProfileDB = require('../database/postgres/ProfileDB');
 const logger = require('../../utils/core/logger');
 const TtlCache = require('../../utils/core/ttlCache');
 const AICore = require('./AICore');
@@ -18,7 +18,7 @@ const EXTRACTABLE_PERSONAL_FIELDS = ['name', 'nickname', 'age', 'location', 'occ
 const SENSITIVE_FIELDS = ['name', 'nickname', 'location', 'customInstructions', 'birthday'];
 const PREFERENCE_LISTS = ['likes', 'dislikes', 'hobbies', 'topics'];
 const MEMORY_CATEGORIES = ['preference', 'fact', 'event', 'achievement'];
-/** Settings a user controls from /personalize or the dashboard; MariaDB holds the latest value. */
+/** Settings a user controls from /personalize or the dashboard; PostgreSQL user_profiles holds the latest value. */
 const PERSONALIZATION_FIELDS = ['occupation', 'customInstructions'];
 const PRIVACY_FIELDS = ['allowSearchHistoryReference', 'allowMemoryStorage'];
 
@@ -139,7 +139,7 @@ function parseExtraction(content) {
 }
 
 /**
- * Long-term memory per user (MariaDB `user_memories`): facts the bot learned,
+ * Long-term memory per user (PostgreSQL `user_memories`): facts the bot learned,
  * preferences and stats. Personalization the user sets explicitly
  * (occupation, custom instructions, privacy toggles) lives in
  * `user_profiles.extra_data`, shared with the dashboard, and wins over
@@ -177,26 +177,26 @@ class MemoryService {
 
   /**
    * Set dotted fields (`personalInfo.x`, `privacy.y`). Personalization fields
-   * are also written to MariaDB so the dashboard sees them.
+   * are also written to user_profiles so the dashboard sees them.
    */
   async updateUserMemory(userId, updates) {
     try {
       const set = {};
-      const mariaUpdates = { personalInfo: {}, privacy: {} };
+      const profileUpdates = { personalInfo: {}, privacy: {} };
 
       for (const [key, value] of Object.entries(updates)) {
         set[key] = encryptIfSensitive(key, value);
         const [section, field] = key.split('.');
-        if (section === 'personalInfo' && PERSONALIZATION_FIELDS.includes(field)) mariaUpdates.personalInfo[field] = value;
-        if (section === 'privacy' && PRIVACY_FIELDS.includes(field)) mariaUpdates.privacy[field] = value;
+        if (section === 'personalInfo' && PERSONALIZATION_FIELDS.includes(field)) profileUpdates.personalInfo[field] = value;
+        if (section === 'privacy' && PRIVACY_FIELDS.includes(field)) profileUpdates.privacy[field] = value;
       }
 
       await MemoryDB.update(userId, (data) => {
         for (const [key, value] of Object.entries(set)) setPath(data, key, value);
         data.lastUpdated = new Date().toISOString();
       });
-      if (Object.keys(mariaUpdates.personalInfo).length || Object.keys(mariaUpdates.privacy).length) {
-        await ProfileDB.mergePersonalization(userId, mariaUpdates);
+      if (Object.keys(profileUpdates.personalInfo).length || Object.keys(profileUpdates.privacy).length) {
+        await ProfileDB.mergePersonalization(userId, profileUpdates);
       }
       return true;
     } catch (error) {

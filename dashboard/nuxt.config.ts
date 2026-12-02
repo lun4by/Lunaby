@@ -34,7 +34,7 @@ export default defineNuxtConfig({
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         {
           name: 'description',
-          content: 'Dashboard Nuxt cho Lunaby, đọc và cập nhật config trực tiếp từ MariaDB.',
+          content: 'Dashboard Nuxt cho Lunaby, đọc và cập nhật config trực tiếp từ PostgreSQL.',
         },
       ],
       link: [
@@ -48,11 +48,9 @@ export default defineNuxtConfig({
     },
   },
   runtimeConfig: {
-    mariadbHost: process.env.MARIADB_HOST || 'localhost',
-    mariadbPort: Number(process.env.MARIADB_PORT || 3306),
-    mariadbUser: process.env.MARIADB_USER || 'root',
-    mariadbPassword: process.env.MARIADB_PASSWORD || '',
-    mariadbDatabase: process.env.MARIADB_DATABASE || 'lunaby',
+    databaseUrl: process.env.DATABASE_URL || '',
+    databaseSsl: process.env.DATABASE_SSL || '',
+    databaseSslCa: process.env.DATABASE_SSL_CA || '',
     public: {
       appName: 'Lunaby Dashboard',
       posthogKey: process.env.NUXT_PUBLIC_POSTHOG_KEY || '',

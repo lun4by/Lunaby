@@ -23,7 +23,7 @@ const guildLinks = computed(() => {
   <aside class="mb-4 w-full rounded-[32px] border border-line bg-white p-4 lg:mb-0 lg:w-[300px]">
     <div class="rounded-[28px] border border-line bg-white p-5">
       <p class="font-display text-2xl font-bold text-ink">Lunaby</p>
-      <p class="mt-2 text-sm text-stone-600">Nuxt dashboard dùng MariaDB làm nguồn cấu hình chính.</p>
+      <p class="mt-2 text-sm text-stone-600">Nuxt dashboard dùng PostgreSQL làm nguồn cấu hình chính.</p>
     </div>
 
     <nav class="mt-6 space-y-2">

@@ -2,9 +2,9 @@ const { invalidateGuildSettingsCache } = require('../utils/guild/guildSettings.j
 const BlacklistService = require('../services/user/BlacklistService');
 const { notifyBlacklistedGuildAndLeave } = require('../utils/discord/blacklistUtils');
 const logger = require('../utils/core/logger.js');
-const BotSettingsDB = require('../services/database/maria/BotSettingsDB');
-const GuildSettingsDB = require('../services/database/maria/GuildSettingsDB');
-const PrefixDB = require('../services/database/maria/PrefixDB');
+const BotSettingsDB = require('../services/database/postgres/BotSettingsDB');
+const GuildSettingsDB = require('../services/database/postgres/GuildSettingsDB');
+const PrefixDB = require('../services/database/postgres/PrefixDB');
 const { hasChannelPermission } = require('../utils/discord/permissionUtils.js');
 const {
   rememberGuildName,
@@ -26,7 +26,7 @@ const sendGlobalLog = async (client, message) => {
 
 async function removeGuildFromDB(guildId) {
   if (await GuildSettingsDB.deleteAllGuildData(guildId)) {
-    logger.info('guild_deploy', `Deleted server data with ID: ${guildId} from MariaDB`);
+    logger.info('guild_deploy', `Deleted server data with ID: ${guildId} from the database`);
   }
   invalidateGuildSettingsCache(guildId);
   PrefixDB.forgetServer(guildId);

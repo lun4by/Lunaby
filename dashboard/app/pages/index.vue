@@ -23,7 +23,7 @@ function openUser() {
   <div class="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
     <SectionCard
       title="Nuxt rebuild for Luna"
-      description="Dashboard mới dùng Nuxt, Pinia, Tailwind, Emotion và PostHog. Sources chính hiện đọc/ghi MariaDB cho cả guild config lẫn personalization của user."
+      description="Dashboard mới dùng Nuxt, Pinia, Tailwind, Emotion và PostHog. Sources chính hiện đọc/ghi PostgreSQL cho cả guild config lẫn personalization của user."
       tone="hero"
     >
       <div class="grid gap-4 text-sm text-stone-700 sm:grid-cols-2">
@@ -56,7 +56,7 @@ function openUser() {
 
       <SectionCard
         title="Open a user"
-        description="Nhập `user_id` để sửa dữ liệu cá nhân lưu trong MariaDB."
+        description="Nhập `user_id` để sửa dữ liệu cá nhân lưu trong PostgreSQL."
       >
         <div class="space-y-4">
           <FieldInput v-model="userId" label="User ID" placeholder="DM-123... hoặc guild-user composite id" />

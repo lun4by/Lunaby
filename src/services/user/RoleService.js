@@ -1,4 +1,4 @@
-const RoleDB = require('../database/maria/RoleDB');
+const RoleDB = require('../database/postgres/RoleDB');
 const TtlCache = require('../../utils/core/ttlCache');
 const logger = require('../../utils/core/logger');
 const { USER_ROLES } = require('../../config/constants');

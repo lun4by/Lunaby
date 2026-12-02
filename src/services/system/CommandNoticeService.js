@@ -1,5 +1,5 @@
 const { MessageFlags } = require('discord.js');
-const SystemNoticeDB = require('../database/maria/SystemNoticeDB');
+const SystemNoticeDB = require('../database/postgres/SystemNoticeDB');
 const logger = require('../../utils/core/logger');
 const TtlCache = require('../../utils/core/ttlCache');
 

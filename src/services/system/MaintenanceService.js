@@ -1,4 +1,4 @@
-const BotSettingsDB = require('../database/maria/BotSettingsDB');
+const BotSettingsDB = require('../database/postgres/BotSettingsDB');
 const logger = require('../../utils/core/logger');
 
 const SETTING_KEY = 'maintenance_mode';

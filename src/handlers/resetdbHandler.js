@@ -1,6 +1,6 @@
 const { MessageFlags } = require('discord.js');
-const ConversationDB = require('../services/database/maria/ConversationDB');
-const ProfileDB = require('../services/database/maria/ProfileDB');
+const ConversationDB = require('../services/database/postgres/ConversationDB');
+const ProfileDB = require('../services/database/postgres/ProfileDB');
 const consentService = require('../services/user/consentService');
 const emojis = require('../config/emojis.js');
 const logger = require('../utils/core/logger.js');
@@ -67,26 +67,26 @@ async function handleResetdbInteraction(interaction) {
       });
 
       try {
-        const mariaResult = await ProfileDB.resetAllUserData();
-        if (!mariaResult.success) {
-          throw new Error('Không thể reset dữ liệu user trong MariaDB');
+        const resetResult = await ProfileDB.resetAllUserData();
+        if (!resetResult.success) {
+          throw new Error('Không thể reset dữ liệu user trong database');
         }
         consentService.clearCache();
 
         await interaction.editReply({
           content:
             '**Đã reset user profiles thành công!**\n\n' +
-            `> User profiles MariaDB: ${mariaResult.deleted.user_profiles || 0}\n` +
-            `> User levels MariaDB: ${mariaResult.deleted.user_levels || 0}\n` +
-            `> User economy MariaDB: ${mariaResult.deleted.user_economy || 0}\n` +
-            `> User consents MariaDB: ${mariaResult.deleted.user_consents || 0}\n` +
+            `> User profiles: ${resetResult.deleted.user_profiles || 0}\n` +
+            `> User levels: ${resetResult.deleted.user_levels || 0}\n` +
+            `> User economy: ${resetResult.deleted.user_economy || 0}\n` +
+            `> User consents: ${resetResult.deleted.user_consents || 0}\n` +
             '> Tất cả XP, level, achievements và consent đã bị xóa\n' +
             '> Users sẽ phải đồng ý consent lại\n' +
             '> Hệ thống đã sẵn sàng cho users mới\n\n' +
             '**User profiles đã được reset hoàn toàn!**',
         });
 
-        logger.info('reset', `Reset user profile data: ${JSON.stringify(mariaResult.deleted)}`);
+        logger.info('reset', `Reset user profile data: ${JSON.stringify(resetResult.deleted)}`);
       } catch (error) {
         await interaction.editReply({
           content:

@@ -1,4 +1,4 @@
-const maria = require('./client');
+const db = require('./client');
 const logger = require('../../../utils/core/logger');
 
 /** Columns commands may change directly. */
@@ -20,7 +20,7 @@ class ProfileDB {
   /** Raw profile row with JSON columns parsed; defaults when the user has none. */
   async get(userId) {
     try {
-      const [row] = await maria.query('SELECT * FROM user_profiles WHERE user_id = ? LIMIT 1', [userId]);
+      const [row] = await db.query('SELECT * FROM user_profiles WHERE user_id = ? LIMIT 1', [userId]);
       return {
         userId,
         globalXp: Number(row?.global_xp || 0),
@@ -37,7 +37,7 @@ class ProfileDB {
         updatedAt: row?.updated_at ?? null,
       };
     } catch (error) {
-      logger.error('mariadb', `Error getting user profile for ${userId}:`, error);
+      logger.error('postgres', `Error getting user profile for ${userId}:`, error);
       return null;
     }
   }
@@ -47,15 +47,15 @@ class ProfileDB {
     if (!columns.length) return true;
 
     try {
-      await maria.query(
+      await db.query(
         `INSERT INTO user_profiles (user_id, ${columns.join(', ')})
          VALUES (?, ${columns.map(() => '?').join(', ')})
-         ON DUPLICATE KEY UPDATE ${columns.map((column) => `${column} = VALUES(${column})`).join(', ')}`,
+         ON CONFLICT (user_id) DO UPDATE SET ${columns.map((column) => `${column} = EXCLUDED.${column}`).join(', ')}`,
         [userId, ...columns.map((column) => fields[column])]
       );
       return true;
     } catch (error) {
-      logger.error('mariadb', `Error updating user profile for ${userId}:`, error);
+      logger.error('postgres', `Error updating user profile for ${userId}:`, error);
       return false;
     }
   }
@@ -77,8 +77,8 @@ class ProfileDB {
   async mergePersonalization(userId, { personalInfo = {}, privacy = {} } = {}) {
     try {
       // Created outside the transaction: see EconomyDB.ensureWallets.
-      await maria.query('INSERT IGNORE INTO user_profiles (user_id) VALUES (?)', [userId]);
-      await maria.transaction(async (conn) => {
+      await db.query('INSERT INTO user_profiles (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING', [userId]);
+      await db.transaction(async (conn) => {
         const [row] = await conn.query('SELECT extra_data FROM user_profiles WHERE user_id = ? FOR UPDATE', [userId]);
         const extra = parseJson(row?.extra_data, {});
         extra.personalInfo = { ...parseJson(extra.personalInfo, {}), ...personalInfo };
@@ -87,7 +87,7 @@ class ProfileDB {
       });
       return true;
     } catch (error) {
-      logger.error('mariadb', `Error saving personalization for ${userId}:`, error);
+      logger.error('postgres', `Error saving personalization for ${userId}:`, error);
       return false;
     }
   }
@@ -95,7 +95,7 @@ class ProfileDB {
   /** Delete all profile, level, economy and consent rows. Owner-only reset. */
   async resetAllUserData() {
     try {
-      const deleted = await maria.transaction(async (conn) => {
+      const deleted = await db.transaction(async (conn) => {
         const counts = {};
         for (const table of USER_DATA_TABLES) {
           const result = await conn.query(`DELETE FROM ${table}`);
@@ -109,7 +109,7 @@ class ProfileDB {
         totalDeleted: Object.values(deleted).reduce((sum, count) => sum + count, 0),
       };
     } catch (error) {
-      logger.error('mariadb', 'Error resetting user data:', error);
+      logger.error('postgres', 'Error resetting user data:', error);
       return { success: false, deleted: {}, totalDeleted: 0 };
     }
   }
