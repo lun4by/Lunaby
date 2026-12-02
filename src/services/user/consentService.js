@@ -1,5 +1,5 @@
 const { ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
-const ConsentDB = require('../database/maria/ConsentDB');
+const ConsentDB = require('../database/postgres/ConsentDB');
 const logger = require('../../utils/core/logger.js');
 const { handlePermissionError, sendEmbedWithFallback, isMissingPermissionError } = require('../../utils/discord/permissionUtils');
 const TtlCache = require('../../utils/core/ttlCache');

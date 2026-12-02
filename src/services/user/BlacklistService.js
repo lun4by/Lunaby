@@ -1,4 +1,4 @@
-const BlacklistDB = require('../database/maria/BlacklistDB');
+const BlacklistDB = require('../database/postgres/BlacklistDB');
 const TtlCache = require('../../utils/core/ttlCache');
 const logger = require('../../utils/core/logger');
 

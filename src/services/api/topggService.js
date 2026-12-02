@@ -1,5 +1,5 @@
 const logger = require('../../utils/core/logger.js');
-const GuildSettingsDB = require('../database/maria/GuildSettingsDB');
+const GuildSettingsDB = require('../database/postgres/GuildSettingsDB');
 const emojis = require('../../config/emojis.js');
 const { createEmbed } = require('../../utils/discord/builderFactory');
 let autoPoster = null;

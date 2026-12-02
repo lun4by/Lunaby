@@ -9,7 +9,7 @@ const SecurityUtils = require('../src/utils/security/SecurityUtils');
 const { formatNumber, splitMessageIntoChunks } = require('../src/utils/text/string');
 const XPService = require('../src/services/user/XPService');
 const CommandNoticeService = require('../src/services/system/CommandNoticeService');
-const SystemNoticeDB = require('../src/services/database/maria/SystemNoticeDB');
+const SystemNoticeDB = require('../src/services/database/postgres/SystemNoticeDB');
 
 test('all 55 commands load and have unique prefix names and aliases', () => {
   const client = { commands: new Collection() };

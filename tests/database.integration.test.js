@@ -1,47 +1,48 @@
 /**
- * Runs the repositories against a real database. Skipped unless set:
- *   LUNABY_TEST_MARIADB=1 MARIADB_HOST=... MARIADB_USER=... MARIADB_PASSWORD=... MARIADB_DATABASE=<empty test db with schema>
- * The database is written to: never point this at production.
+ * Runs the repositories against a real PostgreSQL database. Skipped unless set:
+ *   LUNABY_TEST_POSTGRES=1 DATABASE_URL=postgres://.../<empty test db>
+ * The schema is created by the first test. The database is written to: never
+ * point this at production.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const runMaria = process.env.LUNABY_TEST_MARIADB === '1';
+const runPostgres = process.env.LUNABY_TEST_POSTGRES === '1';
 process.env.LUNABY_ENCRYPTION_KEY ||= 'a'.repeat(64);
 
 const uid = (n) => `9${String(Date.now()).slice(-9)}${String(n).padStart(8, '0')}`;
 
-test('MariaDB repositories', { skip: !runMaria && 'set LUNABY_TEST_MARIADB=1 to run' }, async (t) => {
-  const maria = require('../src/services/database/maria/client');
-  const GuildSettingsDB = require('../src/services/database/maria/GuildSettingsDB');
-  const ModerationDB = require('../src/services/database/maria/ModerationDB');
-  const CommandToggleDB = require('../src/services/database/maria/CommandToggleDB');
-  const LevelDB = require('../src/services/database/maria/LevelDB');
-  const ProfileDB = require('../src/services/database/maria/ProfileDB');
-  const EconomyDB = require('../src/services/database/maria/EconomyDB');
-  const SystemNoticeDB = require('../src/services/database/maria/SystemNoticeDB');
-  const BotSettingsDB = require('../src/services/database/maria/BotSettingsDB');
-  const LVoiceDB = require('../src/services/database/maria/LVoiceDB');
-  const PrefixDB = require('../src/services/database/maria/PrefixDB');
-  const ConsentDB = require('../src/services/database/maria/ConsentDB');
+test('PostgreSQL repositories', { skip: !runPostgres && 'set LUNABY_TEST_POSTGRES=1 to run' }, async (t) => {
+  const db = require('../src/services/database/postgres/client');
+  const GuildSettingsDB = require('../src/services/database/postgres/GuildSettingsDB');
+  const ModerationDB = require('../src/services/database/postgres/ModerationDB');
+  const CommandToggleDB = require('../src/services/database/postgres/CommandToggleDB');
+  const LevelDB = require('../src/services/database/postgres/LevelDB');
+  const ProfileDB = require('../src/services/database/postgres/ProfileDB');
+  const EconomyDB = require('../src/services/database/postgres/EconomyDB');
+  const SystemNoticeDB = require('../src/services/database/postgres/SystemNoticeDB');
+  const BotSettingsDB = require('../src/services/database/postgres/BotSettingsDB');
+  const LVoiceDB = require('../src/services/database/postgres/LVoiceDB');
+  const PrefixDB = require('../src/services/database/postgres/PrefixDB');
+  const ConsentDB = require('../src/services/database/postgres/ConsentDB');
   const BlacklistService = require('../src/services/user/BlacklistService');
   const RoleService = require('../src/services/user/RoleService');
   const QuotaService = require('../src/services/user/QuotaService');
   const XPService = require('../src/services/user/XPService');
 
-  await maria.connect();
-  t.after(() => maria.close());
+  await db.connect();
+  t.after(() => db.close());
 
   await t.test('schema check passes and reports missing tables', async () => {
-    await maria.ensureSchema();
-    await assert.rejects(maria.ensureSchema(['no_such_table']), /Missing MariaDB tables: no_such_table/);
+    await db.ensureSchema();
+    await assert.rejects(db.ensureSchema(['no_such_table']), /Missing PostgreSQL tables: no_such_table/);
   });
 
   await t.test('schema check creates a missing table from the schema file', async () => {
-    await maria.query('DROP TABLE IF EXISTS lvoice_active');
-    assert.deepEqual(await maria.missingTables(['lvoice_active']), ['lvoice_active']);
-    await maria.ensureSchema();
-    assert.deepEqual(await maria.missingTables(['lvoice_active']), []);
+    await db.query('DROP TABLE IF EXISTS lvoice_active');
+    assert.deepEqual(await db.missingTables(['lvoice_active']), ['lvoice_active']);
+    await db.ensureSchema();
+    assert.deepEqual(await db.missingTables(['lvoice_active']), []);
   });
 
   await t.test('guild settings: defaults without a row, upsert, vote channels, delete', async () => {
@@ -49,7 +50,7 @@ test('MariaDB repositories', { skip: !runMaria && 'set LUNABY_TEST_MARIADB=1 to 
     const defaults = await GuildSettingsDB.get(guildId);
     assert.equal(defaults.language, 'vi');
     assert.equal(defaults.settings.levelUpNotifications, true);
-    assert.equal((await maria.query('SELECT 1 FROM guild_settings WHERE guild_id = ?', [guildId])).length, 0, 'read must not insert');
+    assert.equal((await db.query('SELECT 1 FROM guild_settings WHERE guild_id = ?', [guildId])).length, 0, 'read must not insert');
 
     assert.equal(await GuildSettingsDB.update(guildId, { language: 'en', 'channels.voteLog': '123', 'xp.exceptions': ['a'], bogus: 1 }), true);
     const saved = await GuildSettingsDB.get(guildId);
@@ -159,7 +160,7 @@ test('MariaDB repositories', { skip: !runMaria && 'set LUNABY_TEST_MARIADB=1 to 
     assert.equal(await EconomyDB.getCredits(a), before + 100);
 
     await EconomyDB.purchaseQuota(a, 'image', 3, 150);
-    const quota = await maria.query('SELECT image_limit_period FROM user_quotas WHERE user_id = ?', [a]);
+    const quota = await db.query('SELECT image_limit_period FROM user_quotas WHERE user_id = ?', [a]);
     assert.equal(quota[0].image_limit_period, 5 + 3);
     await assert.rejects(EconomyDB.purchaseQuota(b, 'chat', 1, 10 ** 9), /không đủ credits/);
   });
@@ -228,7 +229,7 @@ test('MariaDB repositories', { skip: !runMaria && 'set LUNABY_TEST_MARIADB=1 to 
     assert.equal(stats.imageUsage.current, 1);
     assert.equal(stats.remaining.messages, 58);
 
-    await maria.query('UPDATE user_quotas SET limit_period = 10, period_start = ? WHERE user_id = ?', [Date.now() - 31 * 86400000, userId]);
+    await db.query('UPDATE user_quotas SET limit_period = 10, period_start = ? WHERE user_id = ?', [Date.now() - 31 * 86400000, userId]);
     const migrated = await QuotaService.getUserMessageStats(userId);
     assert.equal(migrated.limits.period, 60, 'legacy default limit upgraded');
     assert.equal(migrated.usage.current, 0, 'expired period reset');
@@ -243,24 +244,24 @@ test('MariaDB repositories', { skip: !runMaria && 'set LUNABY_TEST_MARIADB=1 to 
   });
 });
 
-test('MariaDB conversation history and memory', { skip: !runMaria && 'set LUNABY_TEST_MARIADB=1 to run' }, async (t) => {
-  const maria = require('../src/services/database/maria/client');
-  const ConversationDB = require('../src/services/database/maria/ConversationDB');
+test('PostgreSQL conversation history and memory', { skip: !runPostgres && 'set LUNABY_TEST_POSTGRES=1 to run' }, async (t) => {
+  const db = require('../src/services/database/postgres/client');
+  const ConversationDB = require('../src/services/database/postgres/ConversationDB');
   const MemoryService = require('../src/services/ai/MemoryService');
   const AICore = require('../src/services/ai/AICore');
-  const ProfileDB = require('../src/services/database/maria/ProfileDB');
+  const ProfileDB = require('../src/services/database/postgres/ProfileDB');
 
-  await maria.connect();
+  await db.connect();
   await ConversationDB.startCleanup();
   t.after(async () => {
     ConversationDB.stopCleanup();
-    await maria.close();
+    await db.close();
   });
 
-  const countTurns = async (userId) => Number((await maria.query(
+  const countTurns = async (userId) => Number((await db.query(
     'SELECT COUNT(*) AS n FROM conversations WHERE user_id = ?', [userId]))[0].n);
   const rawMemory = async (userId) => {
-    const [row] = await maria.query('SELECT data FROM user_memories WHERE user_id = ?', [userId]);
+    const [row] = await db.query('SELECT data FROM user_memories WHERE user_id = ?', [userId]);
     return row ? (typeof row.data === 'string' ? JSON.parse(row.data) : row.data) : null;
   };
 
@@ -305,7 +306,7 @@ test('MariaDB conversation history and memory', { skip: !runMaria && 'set LUNABY
 
   await t.test('old turns are cleaned up by age', async () => {
     const userId = uid(21);
-    await maria.query(
+    await db.query(
       "INSERT INTO conversations (user_id, message_index, role, content, created_at) VALUES (?, 0, 'user', 'old', 1)",
       [userId]
     );
@@ -339,7 +340,7 @@ test('MariaDB conversation history and memory', { skip: !runMaria && 'set LUNABY
 
     const memory = await MemoryService.getUserMemory(userId);
     assert.equal(memory.personalInfo.name, 'An');
-    assert.equal(memory.personalInfo.customInstructions, 'Gọi mình là sếp', 'MariaDB personalization wins');
+    assert.equal(memory.personalInfo.customInstructions, 'Gọi mình là sếp', 'user_profiles personalization wins');
     const context = MemoryService.buildMemoryContext(memory, 'tiếng Nhật');
     assert.match(context, /Name: An/);
     assert.match(context, /học tiếng Nhật/);

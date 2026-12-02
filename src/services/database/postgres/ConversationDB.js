@@ -1,4 +1,4 @@
-const maria = require('./client');
+const db = require('./client');
 const logger = require('../../../utils/core/logger');
 const {
   MAX_CONVERSATION_LENGTH,
@@ -9,7 +9,9 @@ const {
 const CHAT_ROLES = ['user', 'assistant'];
 const APPEND_ATTEMPTS = 5;
 /** Lost the race for a user's next message_index: safe to run the whole append again. */
-const RETRYABLE_CODES = new Set(['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK']);
+const RETRYABLE_CODES = new Set(['23505', '40P01', '40001']); // unique_violation, deadlock, serialization failure
+/** Namespace for this table's advisory locks (first key of pg_advisory_xact_lock). */
+const APPEND_LOCK_NAMESPACE = 7301;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -28,14 +30,14 @@ class ConversationDB {
   /** Last `limit` turns, oldest first: [{ role, content, timestamp }]. */
   async getHistory(userId, limit = MAX_CONVERSATION_LENGTH) {
     try {
-      const rows = await maria.query(
+      const rows = await db.query(
         `SELECT role, content, created_at AS timestamp FROM conversations
          WHERE user_id = ? ORDER BY message_index DESC LIMIT ?`,
         [userId, limit]
       );
       return rows.map(({ role, content, timestamp }) => ({ role, content, timestamp: Number(timestamp) })).reverse();
     } catch (error) {
-      logger.error('mariadb', `Error getting conversation history for ${userId}:`, error);
+      logger.error('postgres', `Error getting conversation history for ${userId}:`, error);
       return [];
     }
   }
@@ -48,8 +50,8 @@ class ConversationDB {
     const turns = messages.filter((message) => CHAT_ROLES.includes(message?.role) && typeof message.content === 'string');
     if (!turns.length) return false;
 
-    // Appends for one user run one after another in this process: concurrent
-    // locking reads on the same (possibly empty) index range deadlock in InnoDB.
+    // Appends for one user run one after another in this process, so they do
+    // not each hold a pooled connection while waiting for the advisory lock.
     const previous = this.appendQueues.get(userId) || Promise.resolve();
     const run = previous.then(() => this.appendNow(userId, turns, keep));
     const tail = run.catch(() => { });
@@ -63,10 +65,11 @@ class ConversationDB {
   async appendNow(userId, turns, keep) {
     for (let attempt = 1; attempt <= APPEND_ATTEMPTS; attempt++) {
       try {
-        await maria.transaction(async (conn) => {
-          // Locks this user's rows, so appends for the same user run one after another.
+        await db.transaction(async (conn) => {
+          // Per-user lock held until commit: appends for one user run one after another, across shards too.
+          await conn.query('SELECT pg_advisory_xact_lock(?, hashtext(?))', [APPEND_LOCK_NAMESPACE, userId]);
           const [{ last }] = await conn.query(
-            'SELECT MAX(message_index) AS last FROM conversations WHERE user_id = ? FOR UPDATE',
+            'SELECT MAX(message_index) AS last FROM conversations WHERE user_id = ?',
             [userId]
           );
           const start = last === null || last === undefined ? 0 : Number(last) + 1;
@@ -85,12 +88,12 @@ class ConversationDB {
         });
         return true;
       } catch (error) {
-        // Another shard appended for the same user at the same time: retry with a fresh index.
+        // Should not happen with the advisory lock; kept as a safety net.
         if (RETRYABLE_CODES.has(error?.code) && attempt < APPEND_ATTEMPTS) {
           await sleep(10 + Math.random() * 40 * attempt);
           continue;
         }
-        logger.error('mariadb', `Error appending conversation for ${userId}:`, error);
+        logger.error('postgres', `Error appending conversation for ${userId}:`, error);
         return false;
       }
     }
@@ -99,10 +102,10 @@ class ConversationDB {
 
   async clear(userId) {
     try {
-      await maria.query('DELETE FROM conversations WHERE user_id = ?', [userId]);
+      await db.query('DELETE FROM conversations WHERE user_id = ?', [userId]);
       return true;
     } catch (error) {
-      logger.error('mariadb', `Error clearing conversation for ${userId}:`, error);
+      logger.error('postgres', `Error clearing conversation for ${userId}:`, error);
       return false;
     }
   }
@@ -110,11 +113,11 @@ class ConversationDB {
   /** Owner-only: drop every user's chat history. Long-term memories are kept. */
   async clearAll() {
     try {
-      await maria.query('DELETE FROM conversations');
-      logger.info('mariadb', 'Conversation history reset');
+      await db.query('DELETE FROM conversations');
+      logger.info('postgres', 'Conversation history reset');
       return true;
     } catch (error) {
-      logger.error('mariadb', 'Error resetting conversation history:', error);
+      logger.error('postgres', 'Error resetting conversation history:', error);
       return false;
     }
   }
@@ -122,12 +125,12 @@ class ConversationDB {
   /** Remove turns older than the max conversation age. */
   async cleanupOld(maxAgeMs = MAX_CONVERSATION_AGE_MS) {
     try {
-      const result = await maria.query('DELETE FROM conversations WHERE created_at < ?', [Date.now() - maxAgeMs]);
+      const result = await db.query('DELETE FROM conversations WHERE created_at < ?', [Date.now() - maxAgeMs]);
       const deleted = Number(result?.affectedRows || 0);
-      if (deleted) logger.info('mariadb', `Cleaned up ${deleted} old conversation messages`);
+      if (deleted) logger.info('postgres', `Cleaned up ${deleted} old conversation messages`);
       return deleted;
     } catch (error) {
-      logger.error('mariadb', 'Error cleaning up old conversations:', error);
+      logger.error('postgres', 'Error cleaning up old conversations:', error);
       return 0;
     }
   }

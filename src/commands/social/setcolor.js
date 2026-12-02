@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
-const ProfileDB = require('../../services/database/maria/ProfileDB');
+const ProfileDB = require('../../services/database/postgres/ProfileDB');
 const logger = require('../../utils/core/logger');
 const emojis = require('../../config/emojis');
 

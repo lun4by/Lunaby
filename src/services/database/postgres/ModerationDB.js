@@ -1,10 +1,10 @@
-const maria = require('./client');
+const db = require('./client');
 const logger = require('../../../utils/core/logger');
 
 class ModerationDB {
   async getSettings(guildId) {
     try {
-      const [row] = await maria.query('SELECT * FROM mod_settings WHERE guild_id = ? LIMIT 1', [guildId]);
+      const [row] = await db.query('SELECT * FROM mod_settings WHERE guild_id = ? LIMIT 1', [guildId]);
       if (!row) return null;
       return {
         guildId: row.guild_id,
@@ -15,108 +15,110 @@ class ModerationDB {
         updatedAt: row.updated_at,
       };
     } catch (error) {
-      logger.error('mariadb', 'Error getting mod settings:', error);
+      logger.error('postgres', 'Error getting mod settings:', error);
       return null;
     }
   }
 
   async setSettings(guildId, { logChannelId, modActionLogs = true, monitorLogs = true, updatedBy }) {
     try {
-      await maria.query(
+      await db.query(
         `INSERT INTO mod_settings (guild_id, log_channel_id, mod_action_logs, monitor_logs, updated_by)
          VALUES (?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-           log_channel_id = VALUES(log_channel_id),
-           mod_action_logs = VALUES(mod_action_logs),
-           monitor_logs = VALUES(monitor_logs),
-           updated_by = VALUES(updated_by)`,
+         ON CONFLICT (guild_id) DO UPDATE SET
+           log_channel_id = EXCLUDED.log_channel_id,
+           mod_action_logs = EXCLUDED.mod_action_logs,
+           monitor_logs = EXCLUDED.monitor_logs,
+           updated_by = EXCLUDED.updated_by`,
         [guildId, logChannelId, modActionLogs, monitorLogs, updatedBy]
       );
       return true;
     } catch (error) {
-      logger.error('mariadb', 'Error setting mod settings:', error);
+      logger.error('postgres', 'Error setting mod settings:', error);
       return false;
     }
   }
 
   async addWarning(guildId, userId, moderatorId, reason) {
     try {
-      await maria.query(
+      await db.query(
         'INSERT INTO mod_warnings (guild_id, user_id, moderator_id, reason) VALUES (?, ?, ?, ?)',
         [guildId, userId, moderatorId, reason]
       );
       return true;
     } catch (error) {
-      logger.error('mariadb', 'Error adding warning:', error);
+      logger.error('postgres', 'Error adding warning:', error);
       return false;
     }
   }
 
   async getWarnings(guildId, userId) {
     try {
-      return await maria.query(
-        `SELECT id, moderator_id AS moderatorId, reason, created_at AS timestamp
+      return await db.query(
+        `SELECT id, moderator_id AS "moderatorId", reason, created_at AS timestamp
          FROM mod_warnings WHERE guild_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC`,
         [guildId, userId]
       );
     } catch (error) {
-      logger.error('mariadb', 'Error getting warnings:', error);
+      logger.error('postgres', 'Error getting warnings:', error);
       return [];
     }
   }
 
   async getWarningCount(guildId, userId) {
     try {
-      const [row] = await maria.query(
+      const [row] = await db.query(
         'SELECT COUNT(*) AS count FROM mod_warnings WHERE guild_id = ? AND user_id = ?',
         [guildId, userId]
       );
       return Number(row?.count || 0);
     } catch (error) {
-      logger.error('mariadb', 'Error getting warning count:', error);
+      logger.error('postgres', 'Error getting warning count:', error);
       return 0;
     }
   }
 
   async clearAllWarnings(guildId, userId) {
     try {
-      const result = await maria.query('DELETE FROM mod_warnings WHERE guild_id = ? AND user_id = ?', [guildId, userId]);
+      const result = await db.query('DELETE FROM mod_warnings WHERE guild_id = ? AND user_id = ?', [guildId, userId]);
       return Number(result.affectedRows || 0);
     } catch (error) {
-      logger.error('mariadb', 'Error clearing warnings:', error);
+      logger.error('postgres', 'Error clearing warnings:', error);
       return 0;
     }
   }
 
   async clearLatestWarning(guildId, userId) {
     try {
-      const result = await maria.query(
-        'DELETE FROM mod_warnings WHERE guild_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
+      const result = await db.query(
+        `DELETE FROM mod_warnings WHERE id = (
+           SELECT id FROM mod_warnings WHERE guild_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1
+         )`,
         [guildId, userId]
       );
       return Number(result.affectedRows || 0);
     } catch (error) {
-      logger.error('mariadb', 'Error clearing latest warning:', error);
+      logger.error('postgres', 'Error clearing latest warning:', error);
       return 0;
     }
   }
 
   async addModLog(guildId, targetId, moderatorId, action, { reason = null, duration = null, count = null } = {}) {
     try {
-      await maria.query(
+      await db.query(
         'INSERT INTO mod_logs (guild_id, target_id, moderator_id, action, reason, duration, count) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [guildId, targetId, moderatorId, action, reason, duration, count]
       );
       return true;
     } catch (error) {
-      logger.error('mariadb', 'Error adding mod log:', error);
+      logger.error('postgres', 'Error adding mod log:', error);
       return false;
     }
   }
 
   async getModLogs({ guildId, targetId, action, limit = 10 }) {
     try {
-      let sql = `SELECT id, target_id AS targetId, moderator_id AS moderatorId, action, reason, duration, count,
+      let sql = `SELECT id, target_id AS "targetId", moderator_id AS "moderatorId", action, reason, duration, count,
                         created_at AS timestamp
                  FROM mod_logs WHERE guild_id = ?`;
       const params = [guildId];
@@ -132,9 +134,9 @@ class ModerationDB {
 
       sql += ' ORDER BY created_at DESC, id DESC LIMIT ?';
       params.push(Math.max(1, Math.min(100, Math.trunc(Number(limit) || 10))));
-      return await maria.query(sql, params);
+      return await db.query(sql, params);
     } catch (error) {
-      logger.error('mariadb', 'Error getting mod logs:', error);
+      logger.error('postgres', 'Error getting mod logs:', error);
       return [];
     }
   }

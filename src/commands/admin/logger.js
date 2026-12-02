@@ -24,7 +24,7 @@ module.exports = {
                 .addChoices(
                     { name: 'COMMAND - Xử lý lệnh', value: 'command' },
                     { name: 'COMMAND_USAGE - User dùng lệnh', value: 'command_usage' },
-                    { name: 'MARIADB - Cơ sở dữ liệu MariaDB', value: 'mariadb' },
+                    { name: 'POSTGRES - Cơ sở dữ liệu PostgreSQL', value: 'postgres' },
                     { name: 'SYSTEM - Hệ thống', value: 'system' },
                     { name: 'GUILD - Guild lifecycle/log', value: 'guild' },
                     { name: 'GUILD_EVENT - Guild event handler', value: 'guild_event' },

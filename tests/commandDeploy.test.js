@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Collection, Routes } = require('discord.js');
-const BotSettingsDB = require('../src/services/database/maria/BotSettingsDB');
+const BotSettingsDB = require('../src/services/database/postgres/BotSettingsDB');
 const { loadCommands } = require('../src/handlers/commands/commandRegistry');
 const { deployGlobalCommands, clearLegacyGuildCommands } = require('../src/services/system/CommandDeployService');
 

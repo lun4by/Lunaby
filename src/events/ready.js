@@ -1,6 +1,6 @@
 const { ActivityType, Events } = require('discord.js');
-const mariaClient = require('../services/database/maria/client');
-const ConversationDB = require('../services/database/maria/ConversationDB');
+const dbClient = require('../services/database/postgres/client');
+const ConversationDB = require('../services/database/postgres/ConversationDB');
 const { leaveBlacklistedGuilds } = require('../handlers/guildHandler');
 const { deployGlobalCommands, clearLegacyGuildCommands } = require('../services/system/CommandDeployService');
 const CommandsJSONService = require('../services/system/CommandsJSONService');
@@ -66,9 +66,9 @@ function startPresenceUpdater(client, shardId) {
   timer.unref?.();
 }
 
-async function initializeMaria() {
-  await mariaClient.connect();
-  await mariaClient.ensureSchema();
+async function initializeDatabase() {
+  await dbClient.connect();
+  await dbClient.ensureSchema();
   await ConversationDB.startCleanup();
 }
 
@@ -79,7 +79,7 @@ async function loadBotCommands(client, loadCommands) {
 
 async function initializeReadyState(client, loadCommands) {
   await Promise.all([
-    runStartupStep('MariaDB init', initializeMaria),
+    runStartupStep('PostgreSQL init', initializeDatabase),
     runStartupStep('Command loading', () => loadBotCommands(client, loadCommands)),
     runStartupStep('i18n init', () => require('../services/i18n/i18nManager').init()),
   ]);

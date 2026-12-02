@@ -1,5 +1,5 @@
 const logger = require('../../utils/core/logger');
-const QuotaDB = require('../database/maria/QuotaDB');
+const QuotaDB = require('../database/postgres/QuotaDB');
 const RoleService = require('./RoleService');
 const { ROLE_LIMITS, ROLE_IMAGE_LIMITS, QUOTA_PERIOD_DAYS, USER_ROLES, UNLIMITED_QUOTA } = require('../../config/constants');
 

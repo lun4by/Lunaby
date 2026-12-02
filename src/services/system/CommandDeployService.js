@@ -1,6 +1,6 @@
 const crypto = require('node:crypto');
 const { Routes } = require('discord.js');
-const BotSettingsDB = require('../database/maria/BotSettingsDB');
+const BotSettingsDB = require('../database/postgres/BotSettingsDB');
 const { getCommandsJson } = require('../../handlers/commands/commandRegistry');
 const logger = require('../../utils/core/logger');
 

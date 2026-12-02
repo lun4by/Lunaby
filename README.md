@@ -20,7 +20,7 @@ Lunaby mang trong mình khí chất thanh cao, dịu dàng nhưng cũng vô cùn
 - **Sáng tạo nghệ thuật**: Tạo hình ảnh chất lượng cao chỉ từ những dòng mô tả văn bản đơn giản.
 - **Trợ lý lập trình**: Hỗ trợ giải thích code, debug và viết mã nguồn.
 - **Hệ thống tiến trình**: Tích hợp hệ thống phân tích kinh nghiệm (XP), bảng xếp hạng và giao diện thẻ hồ sơ (profile) hiện đại.
-- **Một cơ sở dữ liệu duy nhất**: Toàn bộ dữ liệu (cấu hình, kinh tế, XP, lịch sử trò chuyện và trí nhớ AI) nằm trên MariaDB.
+- **Một cơ sở dữ liệu duy nhất**: Toàn bộ dữ liệu (cấu hình, kinh tế, XP, lịch sử trò chuyện và trí nhớ AI) nằm trên PostgreSQL.
 - **Cơ chế lệnh linh hoạt**: Hỗ trợ đồng thời cả `/slash commands` tiện lợi và `prefix commands` truyền thống.
 
 ## Kiến Trúc Hệ Thống
@@ -29,10 +29,10 @@ Lunaby vừa được tái cấu trúc theo mô hình hướng dịch vụ (Serv
 
 - **`src/services/ai/`**: `AICore.js` (gọi LunabyAPI), `ChatService.js` (dựng prompt, lịch sử, lưu hội thoại), `MemoryService.js` (trí nhớ dài hạn), `StreamingService.js` (stream câu trả lời vào Discord).
 - **`src/services/user/`**: `QuotaService.js`, `RoleService.js`, `XPService.js`, `CooldownService.js`, `BlacklistService.js`, `CreditsService.js`, `EconomyService.js`.
-- **`src/services/database/maria/`**: `client.js` (pool, transaction, kiểm tra schema) và mỗi nhóm bảng một repository: `GuildSettingsDB`, `ModerationDB`, `CommandToggleDB`, `LevelDB`, `ProfileDB`, `EconomyDB`, `SystemNoticeDB`, `BotSettingsDB`, `LVoiceDB`, `BlacklistDB`, `PrefixDB`, `QuotaDB`, `RoleDB`, `ConsentDB`, `ConversationDB` (lịch sử trò chuyện, tự dọn tin cũ), `MemoryDB` (trí nhớ dài hạn của AI).
+- **`src/services/database/postgres/`**: `client.js` (pool, transaction, tự tạo bảng còn thiếu) và mỗi nhóm bảng một repository: `GuildSettingsDB`, `ModerationDB`, `CommandToggleDB`, `LevelDB`, `ProfileDB`, `EconomyDB`, `SystemNoticeDB`, `BotSettingsDB`, `LVoiceDB`, `BlacklistDB`, `PrefixDB`, `QuotaDB`, `RoleDB`, `ConsentDB`, `ConversationDB` (lịch sử trò chuyện, tự dọn tin cũ), `MemoryDB` (trí nhớ dài hạn của AI).
 - **`src/handlers/`**: điều phối lệnh slash/prefix (dùng chung `commands/commandGuards.js`), tin nhắn @mention và sự kiện guild.
 
-Integration test cho các repository chạy trên MariaDB thật, tự bỏ qua khi không có biến môi trường (xem đầu file `tests/database.integration.test.js`).
+Integration test cho các repository chạy trên PostgreSQL thật, tự bỏ qua khi không có biến môi trường (xem đầu file `tests/database.integration.test.js`).
 
 ## Cài Đặt & Vận Hành
 
@@ -53,10 +53,11 @@ Khác với các bot sử dụng API Cloud mất phí, việc host Lunaby trên 
    - Sao chép file `example.env` thành `.env`
    - Điền đầy đủ các thông số cấu hình
 
-4. **Schema MariaDB:** khi khởi động, bot tự tạo các bảng còn thiếu từ `database/schema/mariadb_schema.sql` (bảng đã có được giữ nguyên), nên user MariaDB cần quyền `CREATE`. Nếu không cấp được quyền này, import schema thủ công:
+4. **PostgreSQL:** đặt `DATABASE_URL` (Heroku Postgres tự đặt biến này). Khi khởi động, bot tự tạo các bảng còn thiếu từ `database/schema/postgres_schema.sql` (bảng đã có được giữ nguyên), nên user cần quyền `CREATE`. Nếu không cấp được quyền này, chạy schema thủ công:
    ```bash
-   mariadb -h <host> -u <user> -p <database> < database/schema/mariadb_schema.sql
+   psql "$DATABASE_URL" -f database/schema/postgres_schema.sql
    ```
+   Chuyển dữ liệu cũ từ MariaDB: xem hướng dẫn ở đầu file `database/migrations/mariadb-to-postgres.js`.
 
 5. **Khởi chạy Bot:**
    ```bash

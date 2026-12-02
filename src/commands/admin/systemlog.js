@@ -1,5 +1,5 @@
 const {SlashCommandBuilder, ChannelType, MessageFlags} = require('discord.js');
-const BotSettingsDB = require('../../services/database/maria/BotSettingsDB');
+const BotSettingsDB = require('../../services/database/postgres/BotSettingsDB');
 const emojis = require('../../config/emojis');
 const {
     createHybridReply,

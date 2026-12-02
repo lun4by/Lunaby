@@ -1,4 +1,4 @@
-const maria = require('./client');
+const db = require('./client');
 const logger = require('../../../utils/core/logger');
 
 /** Dotted setting key -> guild_settings column. Only these can be written. */
@@ -82,10 +82,10 @@ class GuildSettingsDB {
   /** Settings for a guild; defaults when the guild never saved any (no row is created on read). */
   async get(guildId) {
     try {
-      const [row] = await maria.query('SELECT * FROM guild_settings WHERE guild_id = ? LIMIT 1', [guildId]);
+      const [row] = await db.query('SELECT * FROM guild_settings WHERE guild_id = ? LIMIT 1', [guildId]);
       return row ? mapRow(row) : defaultGuildSettings(guildId);
     } catch (error) {
-      logger.error('mariadb', `Error getting guild settings for ${guildId}:`, error);
+      logger.error('postgres', `Error getting guild settings for ${guildId}:`, error);
       return defaultGuildSettings(guildId);
     }
   }
@@ -105,15 +105,15 @@ class GuildSettingsDB {
     if (!columns.length) return true;
 
     try {
-      await maria.query(
+      await db.query(
         `INSERT INTO guild_settings (guild_id, ${columns.join(', ')})
          VALUES (?, ${columns.map(() => '?').join(', ')})
-         ON DUPLICATE KEY UPDATE ${columns.map((column) => `${column} = VALUES(${column})`).join(', ')}`,
+         ON CONFLICT (guild_id) DO UPDATE SET ${columns.map((column) => `${column} = EXCLUDED.${column}`).join(', ')}`,
         [guildId, ...values]
       );
       return true;
     } catch (error) {
-      logger.error('mariadb', `Error updating guild settings for ${guildId}:`, error);
+      logger.error('postgres', `Error updating guild settings for ${guildId}:`, error);
       return false;
     }
   }
@@ -121,12 +121,12 @@ class GuildSettingsDB {
   /** Guild id -> vote log channel id, for every guild that set one. */
   async getVoteLogChannels() {
     try {
-      const rows = await maria.query(
+      const rows = await db.query(
         'SELECT guild_id, vote_log_channel FROM guild_settings WHERE vote_log_channel IS NOT NULL'
       );
       return new Map(rows.map((row) => [row.guild_id, row.vote_log_channel]));
     } catch (error) {
-      logger.error('mariadb', 'Error getting vote log channels:', error);
+      logger.error('postgres', 'Error getting vote log channels:', error);
       return new Map();
     }
   }
@@ -134,14 +134,14 @@ class GuildSettingsDB {
   /** Remove everything stored for a guild, atomically. */
   async deleteAllGuildData(guildId) {
     try {
-      await maria.transaction(async (conn) => {
+      await db.transaction(async (conn) => {
         for (const table of GUILD_SCOPED_TABLES) {
           await conn.query(`DELETE FROM ${table} WHERE guild_id = ?`, [guildId]);
         }
       });
       return true;
     } catch (error) {
-      logger.error('mariadb', `Error deleting guild data for ${guildId}:`, error);
+      logger.error('postgres', `Error deleting guild data for ${guildId}:`, error);
       return false;
     }
   }

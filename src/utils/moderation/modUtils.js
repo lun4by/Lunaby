@@ -1,4 +1,4 @@
-const ModerationDB = require('../../services/database/maria/ModerationDB');
+const ModerationDB = require('../../services/database/postgres/ModerationDB');
 const AICore = require('../../services/ai/AICore');
 const prompts = require('../../config/prompts');
 const logger = require('../core/logger');

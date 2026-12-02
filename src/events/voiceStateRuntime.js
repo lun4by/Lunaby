@@ -1,6 +1,6 @@
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
 const { getGuildVoiceSettings } = require('../utils/guild/guildSettings.js');
-const LVoiceDB = require('../services/database/maria/LVoiceDB');
+const LVoiceDB = require('../services/database/postgres/LVoiceDB');
 const AICore = require('../services/ai/AICore.js');
 const i18nManager = require('../services/i18n/i18nManager');
 const { hasChannelPermission } = require('../utils/discord/permissionUtils.js');

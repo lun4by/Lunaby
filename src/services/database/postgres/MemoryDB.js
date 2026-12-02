@@ -1,4 +1,4 @@
-const maria = require('./client');
+const db = require('./client');
 
 function parseJson(value) {
   if (value && typeof value === 'object') return value;
@@ -19,7 +19,7 @@ function parseJson(value) {
 class MemoryDB {
   /** Stored document with `interactionStats` filled in, or null when the user has none. */
   async get(userId) {
-    const [row] = await maria.query(
+    const [row] = await db.query(
       'SELECT data, total_messages, last_interaction FROM user_memories WHERE user_id = ? LIMIT 1',
       [userId]
     );
@@ -40,8 +40,8 @@ class MemoryDB {
    */
   async update(userId, mutate) {
     // Created outside the transaction: see EconomyDB.ensureWallets.
-    await maria.query('INSERT IGNORE INTO user_memories (user_id) VALUES (?)', [userId]);
-    await maria.transaction(async (conn) => {
+    await db.query('INSERT INTO user_memories (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING', [userId]);
+    await db.transaction(async (conn) => {
       const [row] = await conn.query('SELECT data FROM user_memories WHERE user_id = ? FOR UPDATE', [userId]);
       const data = parseJson(row?.data);
       mutate(data);
@@ -51,23 +51,23 @@ class MemoryDB {
   }
 
   async recordInteraction(userId, at = Date.now()) {
-    await maria.query(
+    await db.query(
       `INSERT INTO user_memories (user_id, total_messages, last_interaction) VALUES (?, 1, ?)
-       ON DUPLICATE KEY UPDATE total_messages = total_messages + 1, last_interaction = VALUES(last_interaction)`,
+       ON CONFLICT (user_id) DO UPDATE SET total_messages = user_memories.total_messages + 1, last_interaction = EXCLUDED.last_interaction`,
       [userId, at]
     );
   }
 
   async delete(userId) {
-    await maria.query('DELETE FROM user_memories WHERE user_id = ?', [userId]);
+    await db.query('DELETE FROM user_memories WHERE user_id = ?', [userId]);
   }
 
   /** Write a whole document as-is (used by the MongoDB import script). */
   async replace(userId, data, { totalMessages = 0, lastInteraction = null } = {}) {
-    await maria.query(
+    await db.query(
       `INSERT INTO user_memories (user_id, data, total_messages, last_interaction) VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE data = VALUES(data), total_messages = VALUES(total_messages),
-         last_interaction = VALUES(last_interaction)`,
+       ON CONFLICT (user_id) DO UPDATE SET data = EXCLUDED.data, total_messages = EXCLUDED.total_messages,
+         last_interaction = EXCLUDED.last_interaction`,
       [userId, JSON.stringify(data || {}), totalMessages, lastInteraction]
     );
   }

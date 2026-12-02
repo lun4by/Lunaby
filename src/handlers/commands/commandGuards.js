@@ -1,6 +1,6 @@
 const consentService = require('../../services/user/consentService');
 const { getGuildLocale } = require('../../utils/guild/guildSettings.js');
-const CommandToggleDB = require('../../services/database/maria/CommandToggleDB');
+const CommandToggleDB = require('../../services/database/postgres/CommandToggleDB');
 const MaintenanceService = require('../../services/system/MaintenanceService');
 const RoleService = require('../../services/user/RoleService');
 const CooldownService = require('../../services/user/CooldownService');

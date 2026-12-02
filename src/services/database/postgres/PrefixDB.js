@@ -1,4 +1,4 @@
-const maria = require('./client');
+const db = require('./client');
 const logger = require('../../../utils/core/logger');
 const TtlCache = require('../../../utils/core/ttlCache');
 const { DEFAULT_PREFIX } = require('../../../config/constants');
@@ -21,10 +21,10 @@ class PrefixDB {
     const { table, idColumn } = SCOPES[scope];
     return this.cache.wrap(`${scope}:${id}`, async () => {
       try {
-        const [row] = await maria.query(`SELECT prefix FROM ${table} WHERE ${idColumn} = ? LIMIT 1`, [id]);
+        const [row] = await db.query(`SELECT prefix FROM ${table} WHERE ${idColumn} = ? LIMIT 1`, [id]);
         return row?.prefix || null;
       } catch (error) {
-        logger.error('mariadb', `Error getting ${scope} prefix:`, error);
+        logger.error('postgres', `Error getting ${scope} prefix:`, error);
         return null;
       }
     });
@@ -33,14 +33,14 @@ class PrefixDB {
   async set(scope, id, prefix) {
     const { table, idColumn } = SCOPES[scope];
     try {
-      await maria.query(
-        `INSERT INTO ${table} (${idColumn}, prefix) VALUES (?, ?) ON DUPLICATE KEY UPDATE prefix = VALUES(prefix)`,
+      await db.query(
+        `INSERT INTO ${table} (${idColumn}, prefix) VALUES (?, ?) ON CONFLICT (${idColumn}) DO UPDATE SET prefix = EXCLUDED.prefix`,
         [id, prefix]
       );
       this.cache.set(`${scope}:${id}`, prefix);
       return true;
     } catch (error) {
-      logger.error('mariadb', `Error setting ${scope} prefix:`, error);
+      logger.error('postgres', `Error setting ${scope} prefix:`, error);
       return false;
     }
   }
@@ -48,11 +48,11 @@ class PrefixDB {
   async remove(scope, id) {
     const { table, idColumn } = SCOPES[scope];
     try {
-      await maria.query(`DELETE FROM ${table} WHERE ${idColumn} = ?`, [id]);
+      await db.query(`DELETE FROM ${table} WHERE ${idColumn} = ?`, [id]);
       this.cache.set(`${scope}:${id}`, null);
       return true;
     } catch (error) {
-      logger.error('mariadb', `Error removing ${scope} prefix:`, error);
+      logger.error('postgres', `Error removing ${scope} prefix:`, error);
       return false;
     }
   }

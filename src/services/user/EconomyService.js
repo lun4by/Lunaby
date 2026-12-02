@@ -1,4 +1,4 @@
-const EconomyDB = require('../database/maria/EconomyDB');
+const EconomyDB = require('../database/postgres/EconomyDB');
 
 const MAX_BET = 250000;
 

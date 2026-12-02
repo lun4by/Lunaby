@@ -1,0 +1,35 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { toPositional, poolConfig } = require('../src/services/database/postgres/client');
+
+test('toPositional numbers placeholders and skips quoted text', () => {
+  assert.equal(toPositional('SELECT * FROM t WHERE a = ? AND b = ?'), 'SELECT * FROM t WHERE a = $1 AND b = $2');
+  assert.equal(
+    toPositional(`SELECT 'why?' AS "q?", x FROM t WHERE y = ? AND z = 'it''s ?'`),
+    `SELECT 'why?' AS "q?", x FROM t WHERE y = $1 AND z = 'it''s ?'`
+  );
+  assert.equal(toPositional('SELECT 1'), 'SELECT 1');
+});
+
+test('poolConfig turns TLS on for remote hosts only, DATABASE_SSL overrides', (t) => {
+  const saved = { url: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL };
+  t.after(() => {
+    for (const [key, value] of [['DATABASE_URL', saved.url], ['DATABASE_SSL', saved.ssl]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  delete process.env.DATABASE_SSL;
+
+  process.env.DATABASE_URL = 'postgres://u:p@localhost:5432/db';
+  assert.equal(poolConfig().ssl, false);
+
+  process.env.DATABASE_URL = 'postgres://u:p@ec2-1-2-3-4.compute-1.amazonaws.com:5432/db';
+  assert.deepEqual(poolConfig().ssl, { rejectUnauthorized: false });
+
+  process.env.DATABASE_SSL = 'strict';
+  assert.deepEqual(poolConfig().ssl, { rejectUnauthorized: true });
+
+  process.env.DATABASE_SSL = 'false';
+  assert.equal(poolConfig().ssl, false);
+});

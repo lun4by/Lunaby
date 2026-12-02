@@ -37,8 +37,8 @@
     "i18next": "^26.7.2",
     "lunaby-canvas": "github:lun4by/Lunaby-canvas",
     "lunaby-sdk": "^2.1.1",
-    "mariadb": "^3.5.5",
     "opusscript": "^0.1.1",
+    "pg": "^8.23.1",
     "topgg-autoposter": "^2.0.2"
   },
   "devDependencies": {

@@ -1,10 +1,10 @@
 /**
- * One-off import of the old MongoDB AI data into MariaDB.
+ * One-off import of the old MongoDB AI data into PostgreSQL.
  *
  *   npm install --no-save mongodb
- *   MONGODB_URI=mongodb://.../luna node database/migrations/mongo-to-maria.js [--dry-run] [--with-conversations]
+ *   MONGODB_URI=mongodb://.../luna node database/migrations/mongo-to-postgres.js [--dry-run] [--with-conversations]
  *
- * MARIADB_* come from .env as usual and the schema must already be imported.
+ * DATABASE_URL comes from .env as usual; missing tables are created first.
  * Copies `user_memories` as-is: encrypted fields stay encrypted, so keep the same
  * LUNABY_ENCRYPTION_KEY. Chat history expires after 12 hours, so it is skipped
  * unless --with-conversations is given. Safe to run more than once: memories are
@@ -12,8 +12,8 @@
  */
 require('dotenv').config();
 
-const maria = require('../../src/services/database/maria/client');
-const MemoryDB = require('../../src/services/database/maria/MemoryDB');
+const db = require('../../src/services/database/postgres/client');
+const MemoryDB = require('../../src/services/database/postgres/MemoryDB');
 const { MAX_CONVERSATION_AGE_MS } = require('../../src/config/constants');
 
 const args = new Set(process.argv.slice(2));
@@ -75,9 +75,9 @@ async function importConversations(db) {
   for await (const turn of cursor) {
     if (typeof turn.content !== 'string' || !Number.isInteger(Number(turn.messageIndex))) continue;
     if (!dryRun) {
-      await maria.query(
-        `INSERT IGNORE INTO conversations (user_id, message_index, role, content, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
+      await db.query(
+        `INSERT INTO conversations (user_id, message_index, role, content, created_at)
+         VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
         [turn.userId, Number(turn.messageIndex), turn.role, turn.content, Number(turn.timestamp) || Date.now()]
       );
     }
@@ -96,10 +96,10 @@ async function main() {
   const { MongoClient } = loadMongo();
   const mongo = new MongoClient(uri);
   await mongo.connect();
-  await maria.connect();
+  await db.connect();
 
   try {
-    await maria.ensureSchema(['user_memories', 'conversations']);
+    await db.ensureSchema();
     const db = mongo.db();
     const memories = await importMemories(db);
     console.log(`${dryRun ? '[dry run] would import' : 'Imported'} ${memories} user_memories documents`);
@@ -110,7 +110,7 @@ async function main() {
     }
   } finally {
     await mongo.close();
-    await maria.close();
+    await db.close();
   }
 }
 

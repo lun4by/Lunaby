@@ -1,4 +1,4 @@
-const PrefixDB = require('../services/database/maria/PrefixDB');
+const PrefixDB = require('../services/database/postgres/PrefixDB');
 const { bindTranslator } = require('../handlers/commands/commandGuards');
 const { getCachedGuildSettings } = require('../utils/guild/guildSettings.js');
 const {
