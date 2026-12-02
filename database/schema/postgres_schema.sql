@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS mod_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_mod_logs_guild_target ON mod_logs (guild_id, target_id);
 CREATE INDEX IF NOT EXISTS idx_mod_logs_guild_action ON mod_logs (guild_id, action);
+CREATE INDEX IF NOT EXISTS idx_mod_logs_created_at ON mod_logs (created_at);
 
 CREATE TABLE IF NOT EXISTS guild_settings (
   guild_id VARCHAR(32) PRIMARY KEY,

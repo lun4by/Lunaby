@@ -1,6 +1,7 @@
 const { ActivityType, Events } = require('discord.js');
 const dbClient = require('../services/database/postgres/client');
 const ConversationDB = require('../services/database/postgres/ConversationDB');
+const ModerationDB = require('../services/database/postgres/ModerationDB');
 const { leaveBlacklistedGuilds } = require('../handlers/guildHandler');
 const { deployGlobalCommands, clearLegacyGuildCommands } = require('../services/system/CommandDeployService');
 const CommandsJSONService = require('../services/system/CommandsJSONService');
@@ -70,6 +71,7 @@ async function initializeDatabase() {
   await dbClient.connect();
   await dbClient.ensureSchema();
   await ConversationDB.startCleanup();
+  await ModerationDB.startLogCleanup();
 }
 
 async function loadBotCommands(client, loadCommands) {

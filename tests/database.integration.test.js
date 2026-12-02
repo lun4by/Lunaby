@@ -80,6 +80,15 @@ test('PostgreSQL repositories', { skip: !runPostgres && 'set LUNABY_TEST_POSTGRE
     assert.equal((await ModerationDB.getModLogs({ guildId, action: 'ban' })).length, 1);
     assert.equal((await ModerationDB.getModLogs({ guildId, limit: 5 })).length, 2);
 
+    await db.query(
+      "INSERT INTO mod_logs (guild_id, target_id, moderator_id, action, created_at) VALUES (?, 'old', 'mod', 'warn', NOW() - INTERVAL '200 days')",
+      [guildId]
+    );
+    assert.equal((await ModerationDB.getModLogs({ guildId, limit: 5 })).length, 3);
+    assert.equal(await ModerationDB.cleanupOldLogs(0), 0, '0 keeps every log');
+    assert.ok(await ModerationDB.cleanupOldLogs(180) >= 1);
+    assert.deepEqual((await ModerationDB.getModLogs({ guildId, limit: 5 })).map((l) => l.targetId).sort(), ['other', 'user'], 'recent logs kept');
+
     assert.equal(await ModerationDB.setSettings(guildId, { logChannelId: 'c', updatedBy: 'm' }), true);
     assert.equal((await ModerationDB.getSettings(guildId)).logChannelId, 'c');
     await GuildSettingsDB.deleteAllGuildData(guildId);
