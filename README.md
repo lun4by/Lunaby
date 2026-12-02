@@ -57,7 +57,6 @@ Khác với các bot sử dụng API Cloud mất phí, việc host Lunaby trên 
    ```bash
    psql "$DATABASE_URL" -f database/schema/postgres_schema.sql
    ```
-   Chuyển dữ liệu cũ (tạm thời): khi có `MARIADB_HOST`/`MARIADB_DATABASE`, bot tự chép dữ liệu từ MariaDB sang PostgreSQL **một lần** lúc khởi động, trước khi các shard chạy. Đặt `STARTUP_MIGRATIONS=false` để bỏ qua. Chi tiết ở `database/migrations/index.js`.
 
 5. **Khởi chạy Bot:**
    ```bash

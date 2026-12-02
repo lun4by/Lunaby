@@ -27,15 +27,9 @@ manager.on('shardCreate', (shard) => {
     });
 });
 
-// TEMPORARY: one-off MariaDB -> PostgreSQL data migration, before any shard writes.
-// Remove with database/migrations/ once production is migrated.
-const { runStartupMigrations } = require('./database/migrations');
-
-runStartupMigrations()
-    .then(() => manager.spawn())
-    .catch((error) => {
-        logger.error('shard', 'Không thể khởi tạo shards:', error);
-    });
+manager.spawn().catch((error) => {
+    logger.error('shard', 'Không thể khởi tạo shards:', error);
+});
 
 const API_URL = process.env.Lunaby_BASE + '/health';
 
