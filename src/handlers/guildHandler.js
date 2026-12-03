@@ -105,7 +105,7 @@ async function handleGuildJoin(guild) {
     if (defaultChannel) {
       await defaultChannel.send({
         content: `Xin chào! Lunaby đã sẵn sàng hỗ trợ server **${guild.name}**!\n`
-          + 'Bạn có thể chat với mình bằng cách @Luna hoặc sử dụng các lệnh slash.\n'
+          + 'Bạn có thể chat với mình bằng cách @Lunaby hoặc sử dụng các lệnh slash.\n'
           + 'Cảm ơn đã thêm mình vào server!',
       });
     }
