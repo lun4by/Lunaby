@@ -8,10 +8,10 @@ const CommandsJSONService = require('../services/system/CommandsJSONService');
 const MaintenanceService = require('../services/system/MaintenanceService');
 const { loadLVoiceCache, cleanupZombieChannels } = require('./voiceStateUpdate.js');
 const logger = require('../utils/core/logger.js');
-const { getSystemMetrics } = require('../utils/core/systemMetrics.js');
 const { initializeTopgg } = require('../services/api/topggService.js');
 
 const presenceIntervalMs = 10 * 1000;
+const PRESENCE_TEXT = '/help | lun4by.app';
 
 async function runStartupStep(label, task) {
   try {
@@ -42,11 +42,9 @@ async function updatePresence(client, shardId) {
       return;
     }
 
-    const { cpu, ram } = getSystemMetrics();
-
     await client.user.setPresence({
       activities: [{
-        name: `CPU ${cpu}% | RAM ${ram}% | Shard ${shardId}`,
+        name: PRESENCE_TEXT,
         type: ActivityType.Watching,
       }],
       status: 'online',
