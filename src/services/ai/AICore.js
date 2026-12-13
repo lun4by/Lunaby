@@ -3,7 +3,7 @@ const prompts = require("../../config/prompts.js");
 const { Lunaby } = require("lunaby-sdk");
 const { AI_TIMEOUT_MS, DEFAULT_MAX_TOKENS } = require("../../config/constants.js");
 
-const MODEL_MAP = { default: "lunaby", pro: "lunaby-pro", image: "lunaby-vision" };
+const MODEL_MAP = { default: "lunaby", image: "lunaby-vision" };
 const EMPTY_USAGE = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
 const DEFAULT_LANGUAGE = "Vietnamese";
 
@@ -152,7 +152,7 @@ class AICore {
       const result = await this.processChatCompletion([
         { role: "system", content: buildSystemPrompt(language) },
         { role: "user", content: prompt },
-      ], { modelType: "pro", max_tokens: 256, tool_choice: "none", ...config });
+      ], { max_tokens: 256, tool_choice: "none", ...config });
       return result.content;
     } catch (error) {
       logger.error("lunaby_api", "One-time completion failed:", error.message);

@@ -23,7 +23,7 @@ test('memory extraction asks LunabyAPI for json_object through the SDK', async (
       id: 'c1',
       object: 'chat.completion',
       created: 1,
-      model: 'lunaby-pro',
+      model: 'lunaby',
       choices: [{ index: 0, message: { role: 'assistant', content: '{"extracted":false}' }, finish_reason: 'stop' }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
     }), { status: 200, headers: { 'Content-Type': 'application/json' } });
