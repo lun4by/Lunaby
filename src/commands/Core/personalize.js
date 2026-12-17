@@ -6,6 +6,7 @@ const {
     TextInputStyle,
     ButtonBuilder,
     ButtonStyle,
+    StringSelectMenuBuilder,
     MessageFlags,
 } = require('discord.js');
 const MemoryService = require('../../services/ai/MemoryService.js');
@@ -61,6 +62,8 @@ module.exports = {
             try {
                 if (i.isButton()) {
                     await handleButtonClick(i, userId, interaction);
+                } else if (i.isStringSelectMenu()) {
+                    await handleSelectMenu(i, userId, interaction);
                 }
             } catch (error) {
                 logger.error('personalize', 'Error handling interaction:', error);
@@ -117,7 +120,6 @@ function buildMemoryStatusText(memory, interaction) {
 }
 
 function buildPersonalizeComponents(interaction, memory, options = {}) {
-    // Dựng UI.
     const { disabled = false, notice = null } = options;
     const searchEnabled = isPrivacyEnabled(memory?.privacy?.allowSearchHistoryReference);
     const memoryEnabled = isPrivacyEnabled(memory?.privacy?.allowMemoryStorage);
@@ -178,6 +180,11 @@ function buildPersonalizeComponents(interaction, memory, options = {}) {
         .addActionRowComponents((actionRow) =>
             actionRow.setComponents(
                 new ButtonBuilder()
+                    .setCustomId('personalize_manage_memories')
+                    .setLabel(interaction.t('commands.personalize.btn_manage_memories'))
+                    .setStyle(ButtonStyle.Secondary)
+                    .setDisabled(disabled),
+                new ButtonBuilder()
                     .setCustomId('personalize_clear')
                     .setLabel(interaction.t('commands.personalize.menu_clear'))
                     .setStyle(ButtonStyle.Danger)
@@ -195,6 +202,52 @@ function buildPersonalizeComponents(interaction, memory, options = {}) {
         components.push(noticeContainer);
     }
 
+    return components;
+}
+
+function buildManageMemoriesComponents(interaction, items = [], options = {}) {
+    const { notice = null } = options;
+    const shown = items.slice(0, 15);
+    const listText = shown.length
+        ? shown.map((item, idx) => `${idx + 1}. \`[${item.type}]\` ${String(item.content || '').slice(0, 120)}`).join('\n')
+        : interaction.t('commands.personalize.manage_empty');
+
+    const container = createContainer()
+        .setAccentColor(COLORS.LUNABY)
+        .addTextDisplayComponents((textDisplay) =>
+            textDisplay.setContent(`## ${interaction.t('commands.personalize.manage_title')}\n${listText}`)
+        );
+
+    if (shown.length) {
+        const selectMenu = new StringSelectMenuBuilder()
+            .setCustomId('personalize_forget_item')
+            .setPlaceholder(interaction.t('commands.personalize.manage_select_placeholder'))
+            .addOptions(
+                shown.map((item, idx) => ({
+                    label: `${idx + 1}. [${item.type}] ${String(item.content || '').slice(0, 80)}`,
+                    value: String(item.id),
+                }))
+            );
+        container.addActionRowComponents((actionRow) => actionRow.setComponents(selectMenu));
+    }
+
+    container.addActionRowComponents((actionRow) =>
+        actionRow.setComponents(
+            new ButtonBuilder()
+                .setCustomId('personalize_back_main')
+                .setLabel(interaction.t('commands.personalize.manage_back'))
+                .setStyle(ButtonStyle.Secondary)
+        )
+    );
+
+    const components = [container];
+    if (notice?.text) {
+        components.push(
+            createContainer()
+                .setAccentColor(notice.color || COLORS.LUNABY)
+                .addTextDisplayComponents((textDisplay) => textDisplay.setContent(notice.text))
+        );
+    }
     return components;
 }
 
@@ -280,7 +333,7 @@ async function showPersonalInfoModal(i, userId, interaction) {
 }
 
 async function handleToggleSearch(i, userId, interaction) {
-    // Acknowledge within Discord's 3 s window; the DB round trips can take longer.
+    // Phản hồi trong giới hạn 3s của Discord vì query database có thể chậm hơn.
     await i.deferUpdate();
     const memory = await MemoryService.getUserMemory(userId);
     const current = isPrivacyEnabled(memory?.privacy?.allowSearchHistoryReference);
@@ -306,7 +359,7 @@ async function handleToggleSearch(i, userId, interaction) {
 }
 
 async function handleToggleMemory(i, userId, interaction) {
-    // Acknowledge within Discord's 3 s window; the DB round trips can take longer.
+    // Phản hồi trong giới hạn 3s của Discord vì query database có thể chậm hơn.
     await i.deferUpdate();
     const memory = await MemoryService.getUserMemory(userId);
     const current = isPrivacyEnabled(memory?.privacy?.allowMemoryStorage);
@@ -331,6 +384,32 @@ async function handleToggleMemory(i, userId, interaction) {
     });
 }
 
+async function handleManageMemories(i, userId, interaction) {
+    await i.deferUpdate();
+    const items = await MemoryService.listUserMemoryItems(userId, { statuses: ['active'] }).catch(() => []);
+    await i.editReply({
+        components: buildManageMemoriesComponents(interaction, items),
+    });
+}
+
+async function handleSelectMenu(i, userId, interaction) {
+    if (i.customId !== 'personalize_forget_item') return;
+    await i.deferUpdate();
+    const itemId = i.values?.[0];
+    if (itemId) {
+        await MemoryService.forgetMemoryItem(userId, itemId, { keepTombstone: true });
+    }
+    const items = await MemoryService.listUserMemoryItems(userId, { statuses: ['active'] }).catch(() => []);
+    await i.editReply({
+        components: buildManageMemoriesComponents(interaction, items, {
+            notice: {
+                color: 0x2ECC71,
+                text: interaction.t('commands.personalize.manage_deleted'),
+            },
+        }),
+    });
+}
+
 async function handleClear(i, userId, interaction) {
     await i.update({
         components: buildClearConfirmComponents(interaction),
@@ -348,6 +427,18 @@ async function handleButtonClick(i, userId, interaction) {
 
     if (i.customId === 'personalize_toggle_memory') {
         return handleToggleMemory(i, userId, interaction);
+    }
+
+    if (i.customId === 'personalize_manage_memories') {
+        return handleManageMemories(i, userId, interaction);
+    }
+
+    if (i.customId === 'personalize_back_main') {
+        await i.deferUpdate();
+        const updatedMemory = await MemoryService.getUserMemory(userId);
+        return i.editReply({
+            components: buildPersonalizeComponents(interaction, updatedMemory),
+        });
     }
 
     if (i.customId === 'personalize_clear') {

@@ -12,9 +12,27 @@ function stubModule(relativePath, exportsValue) {
 }
 
 const mockConversationDB = {
+  resolveChat: async (userId) => ({ id: `chat-${userId}`, userId, kind: 'main', scopeType: 'user_private', scopeId: userId, summary: null, summaryUntilMessageId: null }),
+  getRecentMessages: async () => [],
+  getOlderMessages: async () => [],
+  getUnsummarizedMessages: async () => [],
   getHistory: async () => [],
+  appendMessages: async () => ({ ok: true, chat: { id: 'chat-1' }, insertedMessages: [] }),
   append: async () => true,
   clear: async () => true,
+};
+
+const mockMemoryDB = {
+  get: async () => null,
+  update: async () => {},
+  recordInteraction: async () => {},
+  delete: async () => {},
+  listItems: async () => [],
+  getTombstoneHashes: async () => new Set(),
+  enqueueJob: async () => 'job-1',
+  claimNextJob: async () => null,
+  expireDueItems: async () => 0,
+  cleanupFinishedJobs: async () => {},
 };
 
 const mockMemoryService = {
@@ -22,22 +40,33 @@ const mockMemoryService = {
     personalInfo: {},
     preferences: { likes: [], dislikes: [], hobbies: [], topics: [] },
     memories: [],
+    items: [],
+    activeItems: [],
     privacy: { allowSearchHistoryReference: true },
   }),
   buildMemoryContext: () => '',
+  shouldSkipExtraction: () => true,
+  isExplicitRememberRequest: () => false,
   recordInteraction: async () => {},
   extractMemoryFromConversation: async () => null,
+  extractMemoryFromBatch: async () => null,
 };
 
 const mockAICore = {
   buildSystemPrompt: (language = 'Vietnamese') => `System(${language})`,
   processChatCompletion: async () => ({ content: 'ok' }),
   normalizeApiError: (err) => err,
+  isContextLengthError: () => false,
 };
 
 const mockQuotaService = {
-  canUseMessages: async () => ({ allowed: true, limit: 100 }),
+  canUseMessages: async () => ({ allowed: true, limit: -1 }),
   recordMessageUsage: async () => {},
+};
+
+const mockRoleService = {
+  getUserRole: async () => 'user',
+  isPrivilegedRole: (role) => role === 'owner' || role === 'admin',
 };
 
 const mockStreamingService = {
@@ -45,9 +74,11 @@ const mockStreamingService = {
 };
 
 stubModule('../src/services/database/postgres/ConversationDB', mockConversationDB);
+stubModule('../src/services/database/postgres/MemoryDB', mockMemoryDB);
 stubModule('../src/services/ai/MemoryService', mockMemoryService);
 stubModule('../src/services/ai/AICore', mockAICore);
 stubModule('../src/services/user/QuotaService', mockQuotaService);
+stubModule('../src/services/user/RoleService', mockRoleService);
 stubModule('../src/services/ai/StreamingService', mockStreamingService);
 
 const ChatService = require('../src/services/ai/ChatService');

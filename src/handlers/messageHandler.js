@@ -13,7 +13,6 @@ const { REQUEST_TYPES } = require('../config/constants');
 
 const MENTION_REACTION = '👀';
 
-/** Whether the message mentions the bot directly, via @here/@everyone, or via one of the bot's roles. */
 function isBotMentioned(message, client) {
   const botId = client?.user?.id;
   if (!botId || !message?.mentions) return false;
@@ -31,7 +30,6 @@ function isBotMentioned(message, client) {
   return false;
 }
 
-/** Auto-react with 👀 whenever the bot is mentioned (direct, @here, @everyone, or bot role). */
 async function reactToBotMention(message, client) {
   if (message?.author?.bot || !message?.guild) return false;
   if (!isBotMentioned(message, client)) return false;
@@ -51,7 +49,6 @@ async function reactToBotMention(message, client) {
   }
 }
 
-/** Replace user mentions with display names and drop the bot's own mention. */
 function normalizeMentions(content, message, client) {
   return content
     .replace(/<@!?(\d+)>/g, (raw, userId) => {
@@ -63,7 +60,6 @@ function normalizeMentions(content, message, client) {
     .trim();
 }
 
-/** Messages that @mention the bot: route to image, memory or chat. */
 async function handleMentionMessage(message, client) {
   if (message.author.bot || !message.guild) return;
   if (!message.mentions.users.has(client.user.id)) return;

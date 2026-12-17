@@ -2,9 +2,8 @@ const GuildSettingsDB = require('../../services/database/postgres/GuildSettingsD
 const TtlCache = require('../core/ttlCache');
 
 /**
- * Guild settings are read on every message (language, level-up channel), so
- * they are cached. Writes through `updateGuildSettingsAndInvalidate` refresh
- * this shard at once; other shards pick the change up within the TTL.
+ * Cấu hình guild được đọc ở mọi tin nhắn (ngôn ngữ, channel thông báo level-up) nên được cache.
+ * Ghi qua `updateGuildSettingsAndInvalidate` sẽ làm mới shard hiện tại ngay; các shard khác cập nhật theo TTL.
  */
 const cache = new TtlCache(60 * 1000);
 

@@ -61,7 +61,7 @@ test('PseudoInteraction parses subcommand options, multi-string options, choices
     },
   };
 
-  // Subcommand string option: !prefix set ?
+  // Option chuỗi dạng subcommand: !prefix set ?
   const prefixInteraction = new PseudoInteraction(baseMessage, 'prefix', ['set', '?'], prefixCmd);
   assert.equal(prefixInteraction.options.getSubcommand(), 'set');
   assert.equal(prefixInteraction.options.getString('prefix'), '?');
@@ -72,7 +72,7 @@ test('PseudoInteraction parses subcommand options, multi-string options, choices
   assert.equal(loggerInteraction.options.getString('category'), 'command');
   assert.equal(loggerInteraction.options.getBoolean('enabled'), true);
 
-  // Multiple string options: !unban 123456789012345678 Appealed ban
+  // Nhiều string option: !unban 123456789012345678 Appealed ban
   const unbanInteraction = new PseudoInteraction(
     baseMessage,
     'unban',
@@ -82,12 +82,12 @@ test('PseudoInteraction parses subcommand options, multi-string options, choices
   assert.equal(unbanInteraction.options.getString('userid'), '123456789012345678');
   assert.equal(unbanInteraction.options.getString('reason'), 'Appealed ban');
 
-  // Optional choice option skipped when integer provided: !modlog 5
+  // Bỏ qua choice option tùy chọn khi truyền số nguyên: !modlog 5
   const modlogInteraction = new PseudoInteraction(baseMessage, 'modlog', ['5'], modlogCmd);
   assert.equal(modlogInteraction.options.getString('action'), null);
   assert.equal(modlogInteraction.options.getInteger('limit'), 5);
 
-  // Channel mention filtered from text options when command has a channel option: !disable ping <#333333333333333333>
+  // Lọc channel mention khỏi text option khi command có channel option: !disable ping <#333333333333333333>
   const fakeChannel = { id: '333333333333333333' };
   const disableInteraction = new PseudoInteraction(
     {

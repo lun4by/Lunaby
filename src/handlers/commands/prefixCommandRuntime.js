@@ -23,10 +23,8 @@ function sanitizePrefixPayload(payload) {
 }
 
 /**
- * The user a prefix command targets: the first user mention written in the
- * arguments, else the author of the message being replied to.
- * `mentions.users.first()` is not used: its order is not the order in the text,
- * and it includes the replied-to user, so `l.ban @A` sent as a reply to B could hit B.
+ * Lấy target user theo thứ tự mention trong args trước, rồi mới xét user được reply
+ * (tránh dùng `mentions.users.first()` vì sai thứ tự và có thể dính nhầm người được reply).
  */
 function resolveTargetUser(message, args) {
   for (const arg of args) {

@@ -5,7 +5,6 @@ const { checkCommandAccess, resolveCommandLocale, setCommandCooldown } = require
 const { getCommandByName, getCommandsJson, loadCommands } = require('./commands/commandRegistry');
 const CommandNoticeService = require('../services/system/CommandNoticeService');
 
-/** Run a slash command after the shared access checks. */
 async function handleCommand(interaction, client) {
   if (!client.commands.size) {
     logger.warn('command', 'Commands not loaded, reloading...');

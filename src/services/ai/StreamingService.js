@@ -22,9 +22,8 @@ function splitByLength(text, maxLength) {
 }
 
 /**
- * Stream an answer into Discord: the first chunk is sent as a reply, later
- * chunks edit it, overflow beyond 2000 characters goes into follow-up messages.
- * `messages` must be ready to send (system prompt included).
+ * Stream câu trả lời lên Discord: chunk đầu reply trực tiếp, các chunk sau edit dần,
+ * phần vượt quá 2000 ký tự được tách sang các tin nhắn nối tiếp.
  */
 async function sendStreamingMessage(channel, messages, config = {}, replyToMessage = null) {
   if (!messages?.length) throw new Error('No messages to send');
@@ -60,12 +59,10 @@ async function sendStreamingMessage(channel, messages, config = {}, replyToMessa
       if (!sentMessage) {
         try {
           sentMessage = await sendOrReply(textToUpdate);
-          // Keep typing indicator active while stream and .edit() are still running
           if (!streamFinished) {
             typingController.refresh();
           }
         } catch {
-          // Will retry on next streamed update or final send
         }
         continue;
       }
@@ -105,19 +102,17 @@ async function sendStreamingMessage(channel, messages, config = {}, replyToMessa
       throw AICore.normalizeApiError(error);
     }
 
-    // Defense in depth: older API versions could stream the model's search plan.
     fullContent = stripToolPlan(fullContent);
     if (!fullContent || fullContent.trim().length === 0) {
       throw new Error('AI returned empty content');
     }
-    // A printed tool call ({"query": ...}) is not an answer: let the non-stream fallback retry.
+    // Nếu stream trả về raw tool call thay vì câu trả lời thì fallback sang non-stream.
     if (isRawToolCall(fullContent)) {
       throw new Error('AI returned a raw tool call instead of an answer');
     }
 
     streamFinished = true;
 
-    // Drain any in-flight initial send or edit before finalizing
     pendingAccumulated = null;
     if (displayPromise) {
       await displayPromise;
@@ -146,11 +141,10 @@ async function sendStreamingMessage(channel, messages, config = {}, replyToMessa
       }
     }
 
-    // Stream and final edit/sends are completely finished -> stop typing immediately
     typingController.stop();
     return fullContent;
   } catch (error) {
-    // Let the caller reuse the half-streamed message instead of posting a second reply.
+    // Gắn lại tin nhắn đã stream dở để caller reuse thay vì gửi thêm reply mới.
     if (sentMessage && error && typeof error === 'object') {
       error.partialMessage = sentMessage;
     }

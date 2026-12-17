@@ -43,7 +43,6 @@ async function resolveMessageContext(message) {
   };
 }
 
-/** Whether the message is addressed to the bot (mention or command prefix). */
 async function isAddressedToBot(message) {
   if (message.mentions.users.has(message.client.user.id)) return true;
   const prefix = await PrefixDB.resolvePrefix(message.author.id, message.guildId);
@@ -57,8 +56,7 @@ async function ensureMessageAllowed(message, context) {
   }
 
   if (context.blockedUser) {
-    // Ordinary chat of a blacklisted user is ignored silently; the DM is only
-    // sent when they actually try to use the bot.
+    // Bỏ qua tin nhắn thường của user bị blacklist, chỉ gửi DM khi họ gọi bot.
     if (await isAddressedToBot(message)) {
       await notifyBlacklistedUser(message.author, context.blockedUser.reason);
     }

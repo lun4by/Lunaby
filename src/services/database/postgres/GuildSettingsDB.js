@@ -1,7 +1,7 @@
 const db = require('./client');
 const logger = require('../../../utils/core/logger');
 
-/** Dotted setting key -> guild_settings column. Only these can be written. */
+// Map setting key sang tên cột trong guild_settings (chỉ các key này được phép ghi).
 const FIELD_MAP = {
   'prefix': 'prefix',
   'xp.isActive': 'xp_active',
@@ -22,7 +22,6 @@ const FIELD_MAP = {
   'language': 'language',
 };
 
-/** Tables holding data that belongs to one guild only. */
 const GUILD_SCOPED_TABLES = [
   'guild_settings', 'server_prefixes', 'command_toggles',
   'mod_settings', 'mod_warnings', 'mod_logs',
@@ -79,7 +78,6 @@ function mapRow(row) {
 }
 
 class GuildSettingsDB {
-  /** Settings for a guild; defaults when the guild never saved any (no row is created on read). */
   async get(guildId) {
     try {
       const [row] = await db.query('SELECT * FROM guild_settings WHERE guild_id = ? LIMIT 1', [guildId]);
@@ -90,7 +88,6 @@ class GuildSettingsDB {
     }
   }
 
-  /** Upsert the given dotted keys in one statement. Unknown keys are ignored. */
   async update(guildId, updateData) {
     const columns = [];
     const values = [];
@@ -118,7 +115,6 @@ class GuildSettingsDB {
     }
   }
 
-  /** Guild id -> vote log channel id, for every guild that set one. */
   async getVoteLogChannels() {
     try {
       const rows = await db.query(
@@ -131,7 +127,6 @@ class GuildSettingsDB {
     }
   }
 
-  /** Remove everything stored for a guild, atomically. */
   async deleteAllGuildData(guildId) {
     try {
       await db.transaction(async (conn) => {

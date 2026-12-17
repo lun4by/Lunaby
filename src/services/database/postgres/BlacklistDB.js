@@ -6,7 +6,7 @@ const TABLES = {
   guild: { table: 'guild_blacklist', idColumn: 'guild_id' },
 };
 
-/** User and guild blacklist rows. `type` is 'user' or 'guild'. */
+/** Dữ liệu blacklist theo user và guild. `type` là 'user' hoặc 'guild'. */
 class BlacklistDB {
   async find(type, id) {
     const { table, idColumn } = TABLES[type];

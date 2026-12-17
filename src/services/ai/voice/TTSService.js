@@ -70,7 +70,7 @@ class TTSService {
       this.sessions.set(guildId, session);
     }
 
-    // Reserve synchronously before any network request or voice connection awaits.
+    // Đánh dấu busy đồng bộ trước khi await network hoặc voice connection.
     session.busy = true;
     clearTimeout(session.idleTimer);
     session.idleTimer = null;
@@ -140,7 +140,7 @@ class TTSService {
         stream.removeListener('error', onStreamError);
         stream.removeListener('end', onStreamEnd);
 
-        // Retain noop error listeners while teardown propagates through the pipeline.
+        // Giữ listener rỗng để tránh crash khi error lan truyền lúc teardown.
         player.on('error', () => {});
         stream.on('error', () => {});
 

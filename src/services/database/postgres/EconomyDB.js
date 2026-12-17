@@ -10,7 +10,7 @@ const DAILY_BASE_REWARD = 500;
 const DAILY_STREAK_BONUS = 50;
 const DAILY_STREAK_BONUS_CAP = 1000;
 
-/** Daily window index; a new window starts at 05:00 UTC+7. */
+/** Chỉ số chu kỳ ngày (reset lúc 05:00 UTC+7). */
 function getDailyWindowId(timestamp) {
   return Math.floor((Number(timestamp) + DAILY_TIMEZONE_OFFSET_MS - DAILY_RESET_HOUR * HOUR_MS) / DAY_MS);
 }
@@ -25,10 +25,7 @@ function toPositiveInt(value, message) {
   return amount;
 }
 
-/**
- * Create missing wallet rows before the transaction starts, so the
- * transaction only has to lock existing rows with SELECT ... FOR UPDATE.
- */
+/** Tạo sẵn wallet còn thiếu trước khi mở transaction để tránh khóa thừa khi SELECT ... FOR UPDATE. */
 async function ensureWallets(...userIds) {
   await db.query(
     `INSERT INTO user_economy (user_id) VALUES ${userIds.map(() => '(?)').join(', ')} ON CONFLICT (user_id) DO NOTHING`,
@@ -36,7 +33,6 @@ async function ensureWallets(...userIds) {
   );
 }
 
-/** Lock the wallet row for the rest of the transaction. */
 async function lockWallet(conn, userId) {
   const [row] = await conn.query('SELECT * FROM user_economy WHERE user_id = ? FOR UPDATE', [userId]);
   return row || {};
@@ -77,7 +73,6 @@ class EconomyDB {
     return true;
   }
 
-  /** Add (or subtract) credits; the wallet never goes below 0. */
   async addCredits(userId, amount) {
     const change = Math.trunc(Number(amount) || 0);
     await db.query(
@@ -93,7 +88,7 @@ class EconomyDB {
 
     await ensureWallets(fromUserId, toUserId);
     return db.transaction(async (conn) => {
-      // Lock both rows in a fixed order so two opposite transfers cannot deadlock.
+      // Khóa hai row theo thứ tự cố định để hai giao dịch ngược chiều không bị deadlock.
       const [firstId, secondId] = [fromUserId, toUserId].sort();
       const first = await lockWallet(conn, firstId);
       const second = await lockWallet(conn, secondId);
@@ -165,7 +160,6 @@ class EconomyDB {
     });
   }
 
-  /** Take the bet out of the wallet when a blackjack game starts. */
   async beginBlackjackBet(userId, amount) {
     const bet = toPositiveInt(amount, 'Số tiền cược phải lớn hơn 0.');
 
@@ -179,7 +173,6 @@ class EconomyDB {
     });
   }
 
-  /** Pay out a finished blackjack game (0 on a loss). */
   async settleBlackjackBet(userId, amountToAdd = 0) {
     const payout = Math.max(0, Math.trunc(Number(amountToAdd) || 0));
 
@@ -191,7 +184,6 @@ class EconomyDB {
     });
   }
 
-  /** Spend credits on extra chat or image quota, atomically. */
   async purchaseQuota(userId, usageType, quotaAmount, creditCost) {
     const type = String(usageType || '').toLowerCase();
     if (!['chat', 'image'].includes(type)) throw new Error('Loại quota không hợp lệ');

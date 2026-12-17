@@ -1,7 +1,7 @@
 const { DISCORD_MESSAGE_MAX_LENGTH } = require('../../config/constants');
 const { splitMessageIntoChunks } = require('../text/string');
 
-/** Reply with `text`, split into several messages when it is too long for one. */
+/** Gửi `text` qua reply, tự chia thành nhiều tin nhắn nếu vượt quá giới hạn độ dài. */
 async function replyChunked(message, text) {
   if (text.length <= DISCORD_MESSAGE_MAX_LENGTH) {
     return message.reply(text);
@@ -14,8 +14,8 @@ async function replyChunked(message, text) {
 }
 
 /**
- * Put the answer into a half-streamed message when there is one, so a failed
- * stream does not leave a broken reply next to the real one.
+ * Ghi câu trả lời vào tin nhắn đang stream dở nếu có, để stream lỗi không
+ * để lại một reply dang dở bên cạnh câu trả lời hoàn chỉnh.
  */
 async function replaceOrReply(message, partialMessage, text) {
   if (partialMessage) {
@@ -25,7 +25,7 @@ async function replaceOrReply(message, partialMessage, text) {
       }
       await partialMessage.delete();
     } catch {
-      // Message gone or not editable: send a normal reply instead.
+      // Tin nhắn đã bị xóa hoặc không thể chỉnh sửa: gửi reply mới thay thế.
     }
   }
   return replyChunked(message, text);

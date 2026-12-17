@@ -9,7 +9,7 @@ const CONSENT_CACHE_TTL_MS = 10 * 60 * 1000;
 
 class ConsentService {
   constructor() {
-    // Only "consented" is cached: someone who has not consented yet may accept at any moment.
+    // Chỉ cache trạng thái đã đồng ý: user chưa đồng ý có thể bấm chấp nhận bất kỳ lúc nào.
     this.consentCache = new TtlCache(CONSENT_CACHE_TTL_MS);
   }
 

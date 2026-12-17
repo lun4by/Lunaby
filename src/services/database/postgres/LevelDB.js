@@ -16,8 +16,8 @@ class LevelDB {
   }
 
   /**
-   * Add XP atomically and return the new totals.
-   * `levelFor(xp, level)` decides the level after the gain.
+   * Cộng XP nguyên tử trong transaction và trả về tổng mới.
+   * `levelFor(xp, level)` quyết định level sau khi cộng.
    */
   async addXP(guildId, userId, amount, levelFor) {
     return db.transaction(async (conn) => {
@@ -53,7 +53,7 @@ class LevelDB {
     }
   }
 
-  /** 1-based rank of a user in a guild, 0 when the user has no XP there. */
+  /** Thứ hạng tính từ 1 của user trong guild, trả về 0 nếu user chưa có XP tại đó. */
   async getUserRank(guildId, userId) {
     try {
       const [row] = await db.query(

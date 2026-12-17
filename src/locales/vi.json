@@ -11,6 +11,7 @@
     "command_disabled_in_channel": "Lệnh này đã bị tắt trong kênh này.",
     "missing_server_permissions": "Bạn không có đủ quyền trong server để sử dụng lệnh này.",
     "cooldown_wait": "Bạn phải chờ <t:{{expiresAtUnix}}:R> mới được dùng lệnh tiếp!",
+    "chat_cooldown_wait": "Bạn nhắn hơi nhanh đó, chờ **{{remaining}} giây** nữa rồi nhắn tiếp cho mình nha!",
     "command_execution_failed": "Đã xảy ra lỗi khi thực thi lệnh này!",
     "levelup_congrats": "{{_emoji.locale.partyPopper}} Chúc mừng {{user}}! Bạn vừa đạt cấp **{{level}}**!",
     "owner_only": "Lệnh này chỉ dành cho Owner của Bot!",
@@ -688,7 +689,13 @@
       "clear_btn_cancel": "Hủy",
       "clear_success_title": "Đã xóa dữ liệu",
       "clear_success_desc": "Toàn bộ lịch sử trò chuyện và trí nhớ đã được xóa.\nChúng ta có thể bắt đầu lại từ đầu! {{_emoji.locale.sparkle}}",
-      "clear_error": "Không thể xóa dữ liệu. Vui lòng thử lại sau."
+      "clear_error": "Không thể xóa dữ liệu. Vui lòng thử lại sau.",
+      "btn_manage_memories": "Quản lý trí nhớ",
+      "manage_title": "Trí nhớ dài hạn của bạn",
+      "manage_empty": "_Chưa có mục trí nhớ dài hạn nào được lưu._",
+      "manage_select_placeholder": "Chọn một mục trí nhớ để xóa...",
+      "manage_deleted": "Đã xóa mục trí nhớ khỏi bộ nhớ dài hạn.",
+      "manage_back": "Quay lại"
     }
   }
 }

@@ -82,7 +82,7 @@ test('leave handler suppresses startup logs, logs known names, and cleans data i
   await handler.handleGuildLeave({ client, id: 'failed-log', name: 'Test' });
   assert.deepEqual(deleted, ['startup-guild', 'known-guild', 'failed-log']);
 
-  // A guild that only went unavailable (Discord outage) keeps its data.
+  // Guild chỉ tạm mất kết nối do outage của Discord thì vẫn giữ nguyên dữ liệu.
   await handler.handleGuildLeave({ client, id: 'outage-guild', available: false });
   assert.deepEqual(deleted, ['startup-guild', 'known-guild', 'failed-log']);
 });

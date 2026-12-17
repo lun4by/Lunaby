@@ -9,7 +9,7 @@ function normalizeHybridPayload(payload, isSlash) {
     return payload;
   }
 
-  // Prefix/message replies do not support interaction-specific visibility flags.
+  // Prefix/message reply không hỗ trợ các visibility flag riêng của interaction.
   const { ephemeral, flags, ...safePayload } = payload;
   return safePayload;
 }

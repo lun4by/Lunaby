@@ -80,7 +80,6 @@ module.exports = {
                 });
             }
 
-            // Thêm bản ghi mod log
             await ModerationDB.addModLog(
                 interaction.guild.id,
                 targetUser.id,

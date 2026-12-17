@@ -5,7 +5,7 @@ const { USER_ROLES } = require('../../config/constants');
 
 const VALID_ROLES = Object.values(USER_ROLES);
 
-/** Bot-level roles (owner/admin/pro/user). Looked up several times per message, so cached. */
+/** Các role cấp bot (owner/admin/pro/user). Được tra cứu nhiều lần trên mỗi tin nhắn nên cần cache. */
 class RoleService {
   constructor() {
     this.ownerId = process.env.OWNER_ID?.trim() || null;
@@ -40,7 +40,7 @@ class RoleService {
 
     await RoleDB.setUserRole(userId, role);
     this.cache.set(userId, role);
-    // Lazy require: QuotaService depends on RoleService.
+    // Lazy require vì QuotaService cũng phụ thuộc vào RoleService.
     await require('./QuotaService').syncQuotaForRole(userId, role);
     return true;
   }

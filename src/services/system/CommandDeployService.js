@@ -16,9 +16,9 @@ function shardInfo(client) {
 }
 
 /**
- * Register slash commands once, globally, instead of once per guild.
- * Only shard 0 does it, and only when the command list changed since the
- * last deploy (set FORCE_COMMAND_DEPLOY=true to push anyway).
+ * Đăng ký slash command một lần ở phạm vi global thay vì theo từng guild.
+ * Chỉ shard 0 thực hiện, và chỉ chạy khi danh sách command thay đổi so với
+ * lần deploy trước (đặt FORCE_COMMAND_DEPLOY=true để ép đẩy lại).
  */
 async function deployGlobalCommands(client) {
   if (shardInfo(client).shardId !== 0) return { skipped: 'not shard 0' };
@@ -43,9 +43,9 @@ async function deployGlobalCommands(client) {
 }
 
 /**
- * One-time cleanup after the switch to global commands: guild commands left
- * by older versions would show every command twice in those guilds.
- * Each shard clears its own guilds once and remembers that it did.
+ * Dọn dẹp một lần sau khi chuyển sang global command: guild command cũ còn sót lại
+ * sẽ khiến mọi command hiển thị trùng hai lần trong các guild đó.
+ * Mỗi shard dọn các guild của mình một lần và ghi nhận đã xử lý.
  */
 async function clearLegacyGuildCommands(client) {
   const applicationId = client.application?.id || process.env.CLIENT_ID;
@@ -59,7 +59,7 @@ async function clearLegacyGuildCommands(client) {
   let failed = 0;
   for (const guild of client.guilds.cache.values()) {
     try {
-      // The REST manager queues these within Discord's rate limits.
+      // REST manager tự xếp hàng theo rate limit của Discord.
       await client.rest.put(Routes.applicationGuildCommands(applicationId, guild.id), { body: [] });
       cleared++;
     } catch (error) {
@@ -68,7 +68,7 @@ async function clearLegacyGuildCommands(client) {
     }
   }
 
-  // Failures are usually guilds that removed the bot's commands scope; retrying would fail again.
+  // Lỗi thường do guild đã gỡ scope commands của bot; thử lại vẫn sẽ thất bại.
   await BotSettingsDB.set(doneKey, new Date().toISOString(), 'system');
   logger.info('command_deploy', `Cleared legacy guild commands: ${cleared} guilds${failed ? `, ${failed} failed` : ''}`);
   return { cleared, failed };

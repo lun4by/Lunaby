@@ -11,6 +11,7 @@
     "command_disabled_in_channel": "This command has been disabled in this channel.",
     "missing_server_permissions": "You do not have enough server permissions to use this command.",
     "cooldown_wait": "You must wait until <t:{{expiresAtUnix}}:R> before using this command again!",
+    "chat_cooldown_wait": "You're chatting a bit too fast — please wait **{{remaining}}s** before sending another message!",
     "command_execution_failed": "An error occurred while executing this command!",
     "levelup_congrats": "{{_emoji.locale.partyPopper}} Congratulations {{user}}! You just reached level **{{level}}**!",
     "owner_only": "This command is restricted to the Bot Owner!",
@@ -688,7 +689,13 @@
       "clear_btn_cancel": "Cancel",
       "clear_success_title": "Data Deleted",
       "clear_success_desc": "All chat history and memories have been successfully deleted.\nWe can start anew! {{_emoji.locale.sparkle}}",
-      "clear_error": "Could not delete data. Please try again later."
+      "clear_error": "Could not delete data. Please try again later.",
+      "btn_manage_memories": "Manage Memories",
+      "manage_title": "Your Long-Term Memories",
+      "manage_empty": "_No long-term memory items saved yet._",
+      "manage_select_placeholder": "Select a memory item to delete...",
+      "manage_deleted": "Deleted memory item from long-term memory.",
+      "manage_back": "Back"
     }
   }
 }

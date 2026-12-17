@@ -1,28 +1,61 @@
+const envInt = (name, fallback, min = 0) => {
+  const parsed = Number.parseInt(process.env[name], 10);
+  return Number.isInteger(parsed) && parsed >= min ? parsed : fallback;
+};
+
 module.exports = {
   DEFAULT_PREFIX: 'l.',
   DISCORD_MESSAGE_MAX_LENGTH: 2000,
 
-  // Chat history and memory
-  MAX_CONVERSATION_LENGTH: 15,
-  MAX_CONVERSATION_AGE_MS: 12 * 60 * 60 * 1000,
-  CONVERSATION_CLEANUP_INTERVAL_MS: 30 * 60 * 1000,
+  // Lịch sử chat, lưu trữ và ngân sách token (MESSAGE_RETENTION_DAYS=0 là giữ vĩnh viễn)
+  MESSAGE_RETENTION_DAYS: envInt('MESSAGE_RETENTION_DAYS', 0, 0),
+  CONVERSATION_CLEANUP_INTERVAL_MS: 6 * 60 * 60 * 1000,
+  RECENT_HISTORY_FETCH_LIMIT: envInt('RECENT_HISTORY_FETCH_LIMIT', 120, 10),
+  DEFAULT_SCOPE_TYPE: 'user_private',
 
-  // Moderation logs older than this are deleted (MOD_LOG_RETENTION_DAYS overrides, 0 keeps all)
+  MODEL_CONTEXT_TOKENS: envInt('MODEL_CONTEXT_TOKENS', 131072, 2048),
+  MODEL_OUTPUT_RESERVE_TOKENS: envInt('MODEL_OUTPUT_RESERVE_TOKENS', 4096, 256),
+  TOOL_RESULT_RESERVE_TOKENS: envInt('TOOL_RESULT_RESERVE_TOKENS', 8192, 0),
+  CONTEXT_SAFETY_MARGIN_TOKENS: envInt('CONTEXT_SAFETY_MARGIN_TOKENS', 2048, 256),
+  CONTEXT_BUDGET_RATIOS: {
+    system: 0.08,
+    instructions: 0.03,
+    memory: 0.12,
+    summary: 0.20,
+    recentMessages: 0.45,
+    retrievedHistory: 0.07,
+    flex: 0.05,
+  },
+
+  // Ngưỡng compaction tóm tắt lăn
+  COMPACTION_TRIGGER_RATIO: 0.65,
+  COMPACTION_TRIGGER_MESSAGES: envInt('COMPACTION_TRIGGER_MESSAGES', 40, 8),
+  COMPACTION_KEEP_RECENT_MESSAGES: envInt('COMPACTION_KEEP_RECENT_MESSAGES', 10, 4),
+  COMPACTION_LEVEL2_THRESHOLD: 5,
+  COMPACTION_MAX_TOKENS: 900,
+
+  // MOD_LOG_RETENTION_DAYS=0 giữ toàn bộ log moderation
   MOD_LOG_RETENTION_DAYS: 180,
   MOD_LOG_CLEANUP_INTERVAL_MS: 24 * 60 * 60 * 1000,
   SUMMARY_MESSAGE_TRUNCATE_LENGTH: 150,
   DETAILED_MEMORY_DISPLAY_COUNT: 15,
   DEFAULT_MEMORY_DISPLAY_COUNT: 3,
-  MEMORY_CACHE_EXPIRY_MS: 15 * 60 * 1000,
-  MEMORY_EXTRACTION_MAX_TOKENS: 500,
-  MEMORY_EXTRACTION_TEMPERATURE: 0.3,
 
-  // AI requests
+  // Bộ nhớ dài hạn và background worker
+  MEMORY_CACHE_EXPIRY_MS: 15 * 60 * 1000,
+  MEMORY_EXTRACTION_MAX_TOKENS: 700,
+  MEMORY_EXTRACTION_TEMPERATURE: 0.2,
+  MEMORY_EXTRACTION_BATCH_TURNS: envInt('MEMORY_EXTRACTION_BATCH_TURNS', 4, 1),
+  MEMORY_MIN_ACTIVE_CONFIDENCE: 0.65,
+  MEMORY_WORKER_POLL_INTERVAL_MS: envInt('MEMORY_WORKER_POLL_INTERVAL_MS', 5000, 500),
+  MEMORY_WORKER_EXPIRE_INTERVAL_MS: 60 * 60 * 1000,
+
   AI_TIMEOUT_MS: 60000,
   DEFAULT_MAX_TOKENS: 2048,
   TYPING_INDICATOR_INTERVAL_MS: 5000,
+  CHAT_COOLDOWN_SECONDS: envInt('CHAT_COOLDOWN_SECONDS', 5, 0),
 
-  // Quotas (per 30-day period; -1 = unlimited)
+  // Quota theo chu kỳ 30 ngày (-1 là không giới hạn)
   QUOTA_PERIOD_DAYS: 30,
   UNLIMITED_QUOTA: -1,
   QUOTA_COST_CREDITS_PER_MESSAGE: 10,
@@ -36,8 +69,8 @@ module.exports = {
   ROLE_LIMITS: {
     owner: -1,
     admin: -1,
-    pro: 120,
-    user: 60,
+    pro: -1,
+    user: -1,
   },
   ROLE_IMAGE_LIMITS: {
     owner: -1,

@@ -33,7 +33,6 @@ module.exports = {
         try {
             const sentMessage = await renderPage(interaction, guildId, currentPage, false);
 
-            // Lấy message để tạo collector
             let message;
             if (isSlash) {
                 message = await interaction.fetchReply();
@@ -48,7 +47,7 @@ module.exports = {
 
             const collector = message.createMessageComponentCollector({
                 filter: i => i.user.id === interaction.user.id,
-                time: 600000 // 10 minutes
+                time: 600000
             });
 
             collector.on('collect', async (i) => {
@@ -122,7 +121,7 @@ module.exports = {
                         if (!i.replied && !i.deferred) {
                             await i.reply({ content: `${emojis.error} ${i.t('commands.setting.general_error')}`, flags: MessageFlags.Ephemeral });
                         }
-                    } catch (e) { /* bỏ qua */ }
+                    } catch (e) { }
                 }
             });
 
@@ -147,7 +146,7 @@ module.exports = {
                 } else {
                     await interaction.reply({ content: `${emojis.error} ${interaction.t('commands.setting.load_error')}` });
                 }
-            } catch (e) { /* bỏ qua */ }
+            } catch (e) { }
         }
     }
 };
@@ -173,7 +172,6 @@ async function renderPage(interactionOrMessage, guildId, page, isUpdate) {
 
     const components = [];
 
-    // Hàng 1: Bộ chọn trang
     const selectMenu = new StringSelectMenuBuilder()
         .setCustomId('setting_page_select')
         .setPlaceholder(t('commands.setting.menu_placeholder'))
@@ -211,7 +209,6 @@ async function renderPage(interactionOrMessage, guildId, page, isUpdate) {
                 { name: t('commands.setting.field_monitor'), value: monitorLogs ? `${emojis.success} ${t('commands.setting.short_on')}` : `${emojis.error} ${t('commands.setting.short_off')}`, inline: true }
             );
 
-        // Hàng 2: Menu chọn channel (chỉ hiển thị khi đã có channel log)
         const channelSelect = new ChannelSelectMenuBuilder()
             .setCustomId('setting_log_channel')
             .setPlaceholder(logChannelId ? t('commands.setting.channel_placeholder_change') : t('commands.setting.channel_placeholder_set'))
@@ -219,7 +216,6 @@ async function renderPage(interactionOrMessage, guildId, page, isUpdate) {
 
         components.push(new ActionRowBuilder().addComponents(channelSelect));
 
-        // Hàng 3: Các button
         const logBtnRow = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId('setting_toggle_modlog')
@@ -243,9 +239,8 @@ async function renderPage(interactionOrMessage, guildId, page, isUpdate) {
     } else {
         if (isSlash) {
             await interactionOrMessage.editReply({ embeds: [embed], components, content: '' });
-            return null; // Lệnh slash dùng interaction.fetchReply() bên ngoài
+            return null;
         } else {
-            // Lệnh prefix: reply và trả về message để tạo collector
             const replyTarget = interactionOrMessage.message || interactionOrMessage;
             const sent = await replyTarget.reply({ embeds: [embed], components });
             return sent;

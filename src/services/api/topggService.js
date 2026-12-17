@@ -48,7 +48,7 @@ async function setupAutoPoster(client) {
  */
 async function sendVoteNotifications(client, vote) {
   try {
-    // One query for all configured channels instead of one per guild.
+    // Chỉ query một lần cho toàn bộ channel đã cấu hình thay vì query theo từng guild.
     const voteLogChannels = await GuildSettingsDB.getVoteLogChannels();
     const targets = [...voteLogChannels]
       .map(([guildId, channelId]) => client.guilds.cache.get(guildId)?.channels.cache.get(channelId))
@@ -83,7 +83,7 @@ async function sendVoteNotifications(client, vote) {
   }
 }
 
-/** Deliver a vote to every shard: each one only sees its own guilds. */
+/** Gửi sự kiện vote tới mọi shard vì mỗi shard chỉ thấy các guild của riêng nó. */
 async function dispatchVote(client, vote) {
   if (!client.shard) {
     await sendVoteNotifications(client, vote);
@@ -94,14 +94,8 @@ async function dispatchVote(client, vote) {
   }, { context: { vote } });
 }
 
-/**
- * Khởi tạo Webhook listener để nhận sự kiện vote từ Top.gg
- * Yêu cầu: npm i @top-gg/sdk express
- * @param {import('discord.js').Client} client - client Discord
- * @param {Function} [onVote] - Callback khi có người vote (tùy chọn)
- */
 async function setupWebhook(client, onVote) {
-  // Every shard listens for broadcast votes; only shard 0 opens the HTTP port.
+  // Mọi shard đều lắng nghe broadcast vote; chỉ shard 0 mở HTTP port.
   if (!client.listenerCount('topggVote')) {
     client.on('topggVote', (vote) => void sendVoteNotifications(client, vote));
   }
@@ -129,7 +123,6 @@ async function setupWebhook(client, onVote) {
 
       await dispatchVote(client, vote);
 
-      // Gọi callback tùy chỉnh nếu có
       if (typeof onVote === 'function') {
         try {
           await onVote(vote, client);
@@ -139,7 +132,6 @@ async function setupWebhook(client, onVote) {
       }
     }));
 
-    // Endpoint kiểm tra tình trạng
     app.get('/health', (req, res) => {
       res.status(200).json({ status: 'ok', service: 'topgg-webhook' });
     });
@@ -163,7 +155,7 @@ async function setupWebhook(client, onVote) {
       });
     }
 
-    // Without this, a port already in use would crash the shard.
+    // Bắt lỗi port đang bận để không làm crash shard.
     webhookApp.on('error', (error) => {
       logger.error('topgg', `Webhook server error: ${error.message}`);
     });
@@ -175,11 +167,6 @@ async function setupWebhook(client, onVote) {
   }
 }
 
-/**
- * Khởi tạo toàn bộ dịch vụ Top.gg (AutoPoster + Webhook)
- * @param {import('discord.js').Client} client - client Discord
- * @param {Function} [onVote] - Callback khi có người vote (tùy chọn)
- */
 async function initializeTopgg(client, onVote) {
   const results = await Promise.allSettled([
     setupAutoPoster(client),
@@ -202,9 +189,6 @@ async function initializeTopgg(client, onVote) {
   };
 }
 
-/**
- * Dừng tất cả dịch vụ Top.gg
- */
 function shutdownTopgg() {
   if (autoPoster) {
     try {

@@ -26,7 +26,7 @@ function buildReplyPayload(content, ephemeral) {
 }
 
 function extractText(interaction) {
-  // Preserve mentions in prefix text; the shared option parser strips user mentions.
+  // Giữ nguyên mention trong prefix text vì option parser dùng chung sẽ lọc bỏ mention.
   const raw = interaction.message
     ? interaction.args.join(' ')
     : interaction.options.getString('noidung');

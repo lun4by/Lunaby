@@ -79,17 +79,17 @@ test('maintenance command allows only OWNER_ID in both slash and prefix modes', 
     reply: async (payload) => { replies.push(payload); },
   });
 
-  // Non-owner is rejected
+  // Không phải owner sẽ bị từ chối
   await maintenanceCommand.execute(makeSlash('111222333', 'on', 'hack'));
   assert.match(replies.at(-1).content, /commands\.admin\.maintenance\.owner_only/);
   assert.equal(await MaintenanceService.isEnabled(), false);
 
-  // Owner enables with reason via slash
+  // Owner bật bảo trì kèm lý do qua slash
   await maintenanceCommand.execute(makeSlash('999000111', 'on', 'Update v4'));
   assert.match(replies.at(-1).content, /commands\.admin\.maintenance\.enabled_with_reason/);
   assert.equal(await MaintenanceService.isEnabled(), true);
 
-  // Owner checks status via prefix
+  // Owner kiểm tra trạng thái qua prefix
   const prefixReplies = [];
   await maintenanceCommand.execute({
     user: { id: '999000111' },
@@ -101,7 +101,7 @@ test('maintenance command allows only OWNER_ID in both slash and prefix modes', 
   });
   assert.match(prefixReplies.at(-1).content, /commands\.admin\.maintenance\.status_on/);
 
-  // Owner disables via prefix
+  // Owner tắt bảo trì qua prefix
   await maintenanceCommand.execute({
     user: { id: '999000111' },
     message: { content: 'l.mt off' },
@@ -119,7 +119,7 @@ test('checkCommandAccess enforces ownerOnly strictly and blocks non-owners durin
   consentService.hasUserConsented = async () => true;
   CommandToggleDB.isCommandDisabled = async () => false;
 
-  // Even a bot admin (not OWNER_ID) cannot run ownerOnly maintenance command
+  // Ngay cả admin của bot (không phải OWNER_ID) cũng không thể chạy lệnh ownerOnly maintenance
   let deniedKey = null;
   let deniedInfo = null;
   const adminDenied = await checkCommandAccess({
@@ -135,10 +135,10 @@ test('checkCommandAccess enforces ownerOnly strictly and blocks non-owners durin
   assert.equal(adminDenied, null);
   assert.equal(deniedKey, 'system.owner_only');
 
-  // Enable maintenance mode
+  // Bật chế độ maintenance
   await MaintenanceService.enable({ reason: 'Bảo trì định kỳ', updatedBy: '999000111' });
 
-  // Non-owner blocked on normal command
+  // Non-owner bị chặn ở command thường
   deniedKey = null;
   deniedInfo = null;
   const userBlocked = await checkCommandAccess({
@@ -155,7 +155,7 @@ test('checkCommandAccess enforces ownerOnly strictly and blocks non-owners durin
   assert.equal(deniedKey, 'system.maintenance_active_reason');
   assert.deepEqual(deniedInfo, { reason: 'Bảo trì định kỳ' });
 
-  // Owner still passes during maintenance
+  // Owner vẫn được phép chạy trong thời gian maintenance
   const ownerAllowed = await checkCommandAccess({
     target: {},
     command: maintenanceCommand,

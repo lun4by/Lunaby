@@ -3,8 +3,8 @@ const TtlCache = require('../../utils/core/ttlCache');
 const logger = require('../../utils/core/logger');
 
 /**
- * User and guild blacklist. Checked on every message and interaction, so
- * results (including "not blacklisted") are cached for a minute per shard.
+ * Quản lý blacklist user và guild. Được kiểm tra trên mọi tin nhắn và interaction,
+ * nên kết quả (bao gồm cả trạng thái chưa bị blacklist) được cache 1 phút trên mỗi shard.
  */
 class BlacklistService {
   constructor() {

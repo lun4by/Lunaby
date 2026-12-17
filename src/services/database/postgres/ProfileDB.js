@@ -1,9 +1,9 @@
 const db = require('./client');
 const logger = require('../../../utils/core/logger');
 
-/** Columns commands may change directly. */
+/** Các cột mà command được phép cập nhật trực tiếp. */
 const WRITABLE_COLUMNS = new Set(['bio', 'color', 'background', 'language']);
-/** Tables with per-user data that a full data reset clears. */
+/** Các bảng chứa dữ liệu theo từng user sẽ bị xóa khi reset toàn bộ dữ liệu. */
 const USER_DATA_TABLES = ['user_profiles', 'user_levels', 'user_economy', 'user_consents'];
 
 function parseJson(value, fallback) {
@@ -17,7 +17,7 @@ function parseJson(value, fallback) {
 }
 
 class ProfileDB {
-  /** Raw profile row with JSON columns parsed; defaults when the user has none. */
+  /** Dòng dữ liệu profile thô đã parse các cột JSON; trả về mặc định nếu user chưa có bản ghi. */
   async get(userId) {
     try {
       const [row] = await db.query('SELECT * FROM user_profiles WHERE user_id = ? LIMIT 1', [userId]);
@@ -61,8 +61,8 @@ class ProfileDB {
   }
 
   /**
-   * Personalization the user set through /personalize or the dashboard
-   * (stored in extra_data: { personalInfo, privacy }).
+   * Cấu hình cá nhân hóa do user thiết lập qua /personalize hoặc dashboard
+   * (lưu trong extra_data: { personalInfo, privacy }).
    */
   async getPersonalization(userId) {
     const profile = await this.get(userId);
@@ -73,10 +73,10 @@ class ProfileDB {
     };
   }
 
-  /** Merge `{ personalInfo, privacy }` into extra_data in one transaction. */
+  /** Gộp `{ personalInfo, privacy }` vào extra_data trong một transaction. */
   async mergePersonalization(userId, { personalInfo = {}, privacy = {} } = {}) {
     try {
-      // Created outside the transaction: see EconomyDB.ensureWallets.
+      // Tạo bản ghi ngoài transaction: xem EconomyDB.ensureWallets.
       await db.query('INSERT INTO user_profiles (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING', [userId]);
       await db.transaction(async (conn) => {
         const [row] = await conn.query('SELECT extra_data FROM user_profiles WHERE user_id = ? FOR UPDATE', [userId]);
@@ -92,7 +92,7 @@ class ProfileDB {
     }
   }
 
-  /** Delete all profile, level, economy and consent rows. Owner-only reset. */
+  /** Xóa toàn bộ dữ liệu profile, level, economy và consent. Chỉ dành cho owner. */
   async resetAllUserData() {
     try {
       const deleted = await db.transaction(async (conn) => {

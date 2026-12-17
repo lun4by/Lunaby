@@ -1,7 +1,6 @@
 /**
- * Small in-process cache with per-entry expiry.
- * Each shard is its own process, so entries only need to be short-lived
- * for changes made on another shard to show up.
+ * In-process cache gọn nhẹ với thời gian hết hạn riêng cho từng entry.
+ * Mỗi shard chạy trên một process độc lập, nên TTL ngắn giúp thay đổi từ shard khác sớm được đồng bộ.
  */
 class TtlCache {
   constructor(ttlMs, { maxSize = 10000 } = {}) {
@@ -20,7 +19,7 @@ class TtlCache {
 
   set(key, value, ttlMs = this.ttlMs) {
     if (this.entries.size >= this.maxSize && !this.entries.has(key)) {
-      // Map keeps insertion order: drop the oldest entry.
+      // Map giữ thứ tự chèn nên xóa entry cũ nhất.
       this.entries.delete(this.entries.keys().next().value);
     }
     this.entries.set(key, { value, expiresAt: Date.now() + ttlMs });
@@ -35,7 +34,7 @@ class TtlCache {
     this.entries.clear();
   }
 
-  /** Return the cached value, or load, cache and return it. */
+  /** Trả về giá trị từ cache, hoặc load, lưu cache rồi trả về. */
   async wrap(key, loader) {
     const entry = this.#live(key);
     if (entry) return entry.value;

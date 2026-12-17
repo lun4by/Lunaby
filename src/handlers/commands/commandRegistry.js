@@ -45,8 +45,7 @@ function registerCommand(client, filePath, commandsJson) {
     return;
   }
 
-  // Commands are registered globally; keep them out of DMs, where most of
-  // them would have no guild to work with (guild commands never showed there).
+  // Lệnh deploy global nhưng mặc định giới hạn trong guild, không hiện ở DM.
   if (!jsonData.contexts) {
     jsonData.contexts = [InteractionContextType.Guild];
   }

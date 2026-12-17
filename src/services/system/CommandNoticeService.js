@@ -3,7 +3,7 @@ const SystemNoticeDB = require('../database/postgres/SystemNoticeDB');
 const logger = require('../../utils/core/logger');
 const TtlCache = require('../../utils/core/ttlCache');
 
-// Looked up after every command; a notice change shows up within this time on other shards.
+// Được tra cứu sau mỗi command; thay đổi notice sẽ đồng bộ sang các shard khác trong khoảng TTL này.
 const activeNoticeCache = new TtlCache(30 * 1000);
 
 const MAX_NOTICE_LINE_LENGTH = 180;

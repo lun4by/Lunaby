@@ -12,7 +12,7 @@ const CHUNK_HEADER_SIZE = 8;
 const MIN_FMT_CHUNK_SIZE = 16;
 const FRAME_LENGTH_SIZE = 4;
 
-/** Parse RIFF/WAVE chunks without assuming a fixed 44-byte WAV header. */
+/** Parse RIFF/WAVE chunk không giả định header cố định 44 byte. */
 function parseWavChunks(frame) {
   if (
     frame.length < RIFF_HEADER_SIZE
@@ -54,7 +54,6 @@ function parseWavChunks(frame) {
   return { format, samples };
 }
 
-/** Duplicate 16-bit LE mono PCM samples into stereo (L + R). */
 function monoToStereo(pcm) {
   const stereo = Buffer.alloc(pcm.length * STEREO_CHANNELS);
   for (let offset = 0; offset < pcm.length; offset += PCM_BYTES_PER_SAMPLE) {
@@ -66,7 +65,6 @@ function monoToStereo(pcm) {
   return stereo;
 }
 
-/** Decode a 48 kHz 16-bit PCM WAV frame into stereo raw PCM for @discordjs/voice. */
 function wavToStereo(frame) {
   const { format, samples } = parseWavChunks(frame);
 
@@ -88,10 +86,7 @@ function wavToStereo(frame) {
   return format.channels === STEREO_CHANNELS ? pcm : monoToStereo(pcm);
 }
 
-/**
- * Decode length-prefixed (uint32be) WAV frames into stereo 48 kHz s16le PCM chunks,
- * buffering initial audio up to `bufferMs` before yielding.
- */
+/** Giải mã các WAV frame dạng uint32be sang PCM 48 kHz s16le stereo, buffer trước `bufferMs`. */
 async function* decodeFrames(body, bufferMs = 500, maxFrameBytes = DEFAULT_MAX_FRAME_BYTES) {
   const thresholdBytes = Math.ceil((STEREO_BYTES_PER_SECOND * bufferMs) / 1000);
   let pending = Buffer.alloc(0);
@@ -126,7 +121,7 @@ async function* decodeFrames(body, bufferMs = 500, maxFrameBytes = DEFAULT_MAX_F
       }
 
       const pcm = wavToStereo(frame);
-      if (!pcm.length) continue; // WAV heartbeat with no samples.
+      if (!pcm.length) continue;
 
       anyAudio = true;
       if (started) {

@@ -15,7 +15,6 @@ function mapNotice(row) {
 }
 
 class SystemNoticeDB {
-  /** Returns the new notice id. */
   async create({ message, guildId = null, startsAt, expiresAt, createdBy }) {
     const result = await db.query(
       `INSERT INTO system_notices (guild_id, message, starts_at, expires_at, is_active, created_by)
@@ -26,7 +25,7 @@ class SystemNoticeDB {
     return Number(result[0]?.id || 0);
   }
 
-  /** The notice to show in a guild right now: guild-specific first, then global. */
+  /** Thông báo hiển thị trong guild tại thời điểm hiện tại: ưu tiên riêng guild trước, sau đó đến global. */
   async getActive(guildId = null) {
     try {
       const [row] = await db.query(

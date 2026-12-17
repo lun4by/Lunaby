@@ -4,24 +4,24 @@ const logger = require('../../utils/core/logger');
 const COOLDOWN_MS = 60000;
 const MAX_COOLDOWN_ENTRIES = 50000;
 
-/** Total XP needed to reach `level` (level 1 starts at 0). */
+/** Tổng XP cần thiết để đạt `level` (level 1 bắt đầu từ 0). */
 function totalXPForLevel(level) {
   return level <= 1 ? 0 : 150 * level * (level - 1);
 }
 
-/** XP needed to go from `level` to `level + 1`. */
+/** XP cần để lên từ `level` sang `level + 1`. */
 function xpToNextLevel(level) {
   return 300 * level;
 }
 
-/** One level per gain at most, as before. */
+/** Tối đa tăng một level mỗi lần nhận XP. */
 function levelAfterGain(xp, level) {
   return xp >= totalXPForLevel(level + 1) ? level + 1 : level;
 }
 
 class XPService {
   constructor() {
-    // userId -> time the next XP gain is allowed. One map instead of a timer per user.
+    // Map userId -> thời điểm được nhận XP tiếp theo để tránh tạo timer riêng cho từng user.
     this.cooldowns = new Map();
   }
 
@@ -47,7 +47,7 @@ class XPService {
     if (message.content.startsWith('!') || message.content.startsWith('/')) return null;
     if (this.isOnCooldown(message.author.id)) return null;
 
-    // Set before the write so a burst of messages cannot double-count.
+    // Đặt cooldown trước khi ghi DB để tránh burst tin nhắn bị tính trùng.
     this.addCooldown(message.author.id);
     const xpGained = Math.floor(Math.random() * 10) + 15;
 

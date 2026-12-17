@@ -106,11 +106,11 @@ test('sendStreamingMessage keeps typing active during stream edits and stops imm
     assert.ok(firstReplyIdx >= 0, 'Expected initial reply');
     assert.ok(finalEditIdx > firstReplyIdx, 'Expected edit during stream');
 
-    // Typing MUST have remained active (refreshed/interval) between initial reply and final edit
+    // Typing phải duy trì hoạt động (interval refresh) giữa reply đầu và edit cuối
     const typingDuringStream = events.slice(firstReplyIdx + 1, finalEditIdx).filter(e => e === 'sendTyping');
     assert.ok(typingDuringStream.length >= 1, 'Expected typing to stay active while streaming and editing');
 
-    // Zero sendTyping calls may happen after final edit finishes
+    // Không được gọi sendTyping sau khi edit cuối kết thúc
     const countAfterFinish = events.length;
     await new Promise(resolve => setTimeout(resolve, 40));
     assert.equal(events.length, countAfterFinish, 'Expected zero sendTyping calls after stream and final edit complete');

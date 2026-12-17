@@ -3,7 +3,7 @@ import pg from 'pg'
 
 const { Pool, types } = pg
 
-// BIGINT (COUNT(*)) and NUMERIC (SUM) as numbers instead of strings.
+// Trả về kiểu number cho BIGINT (COUNT(*)) và NUMERIC (SUM) thay vì string.
 types.setTypeParser(types.builtins.INT8, (value: string) => Number(value))
 types.setTypeParser(types.builtins.NUMERIC, (value: string) => Number(value))
 
@@ -20,7 +20,7 @@ function readCa(value: string) {
   return readFileSync(text, 'utf8')
 }
 
-/** Drop sslmode & co.: pg lets them replace the `ssl` option (and the CA). */
+/** Bỏ các tham số ssl khỏi URL để pg không ghi đè option `ssl` (và CA). */
 function stripSslParams(connectionString: string) {
   try {
     const url = new URL(connectionString)
@@ -34,7 +34,7 @@ function stripSslParams(connectionString: string) {
   }
 }
 
-/** Same rules as the bot: TLS on for remote hosts, DATABASE_SSL=false|true|strict and DATABASE_SSL_CA override. */
+/** Bật TLS cho host remote; cho phép ghi đè qua DATABASE_SSL và DATABASE_SSL_CA. */
 function sslFor(connectionString: string, setting: string, caValue: string) {
   let host: string | undefined
   try {
@@ -59,8 +59,7 @@ export function getPool() {
   }
 
   const config = useRuntimeConfig()
-  // Read at run time too: runtimeConfig is fixed at build time, and Heroku can
-  // rotate DATABASE_URL (credentials, maintenance) without a rebuild.
+  // Đọc thêm từ process.env lúc runtime vì runtimeConfig cố định lúc build và Heroku có thể đổi DATABASE_URL.
   const connectionString = stripSslParams(String(process.env.DATABASE_URL || config.databaseUrl || ''))
   const sslSetting = String(process.env.DATABASE_SSL || config.databaseSsl || '')
   const sslCa = String(process.env.DATABASE_SSL_CA || config.databaseSslCa || '')
@@ -76,7 +75,7 @@ export function getPool() {
   return pool
 }
 
-/** `?` placeholders -> `$1, $2, ...`, skipping quoted strings and identifiers. */
+/** Đổi placeholder `?` thành `$1, $2, ...`, bỏ qua chuỗi trong dấu nháy. */
 function toPositional(sql: string) {
   let index = 0
   let out = ''

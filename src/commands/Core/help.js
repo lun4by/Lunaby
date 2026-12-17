@@ -182,7 +182,6 @@ function buildHelpEmbed(category, _visibleCategories, commandsPath, interaction)
                 const command = require(modulePath);
                 const commandName = command?.data?.name;
 
-                // Skip helper files that are not slash command modules.
                 if (!commandName) {
                     return null;
                 }
@@ -225,8 +224,7 @@ function resolveCommandDescription(category, commandName, command, interaction) 
 function getCategoryMetadata(category, interaction) {
     let label = capitalizeFirstLetter(category);
     let desc = `Danh mục ${label}`;
-    
-    // Cấu trúc mặc định trước khi thử fallback
+
     const keyPath = `commands.help.categories.${category}`;
     const trans = interaction.t(keyPath, { returnObjects: true });
     

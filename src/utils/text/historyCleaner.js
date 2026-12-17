@@ -1,11 +1,10 @@
 /**
- * Clean conversation history right before it is sent to the API.
+ * Dọn sạch lịch sử hội thoại ngay trước khi gửi lên API.
  *
- * Stored history (PostgreSQL / in-memory buffer) is never modified. One failed
- * turn used to poison every later reply: the model either answered the failed
- * question again (orphaned user turns were merged into the next one) or copied
- * an error/refusal it had "said" earlier. This module removes those turns and
- * trims older ones so the request stays small.
+ * Lịch sử đã lưu (PostgreSQL / in-memory buffer) không bị thay đổi.
+ * Một turn lỗi trước đây có thể làm hỏng các câu trả lời sau (model lặp lại lỗi/từ chối
+ * hoặc gộp nhầm turn user bị sót). Module này loại bỏ các turn đó và cắt gọn turn cũ
+ * để giữ request gọn nhẹ.
  */
 
 const envInt = (name, fallback) => {
@@ -14,19 +13,18 @@ const envInt = (name, fallback) => {
 };
 
 const HISTORY_MAX_MESSAGES = envInt('HISTORY_MAX_MESSAGES', 24);
-/** Most recent non-system messages kept untouched. */
+/** Số tin nhắn non-system gần nhất được giữ nguyên vẹn. */
 const HISTORY_KEEP_FULL = envInt('HISTORY_KEEP_FULL', 4);
 const HISTORY_OLD_ASSISTANT_CHARS = envInt('HISTORY_OLD_ASSISTANT_CHARS', 1200);
 const HISTORY_OLD_USER_CHARS = envInt('HISTORY_OLD_USER_CHARS', 3000);
 
-/** Short assistant messages matching these are error notices, not real answers. */
+/** Tin nhắn assistant ngắn khớp các pattern này là thông báo lỗi, không phải câu trả lời thật. */
 const ERROR_PATTERNS = [
   /^(xin lỗi|rất tiếc|sorry)[,!.]?\s+(tôi|mình|bot|hệ thống|lunaby|i)\b.{0,60}(gặp|bị)\s+(lỗi|sự cố|vấn đề)/i,
   /^(xin lỗi|sorry)[,!.]?\s+.{0,60}(không thể xử lý|không khả dụng|không phản hồi|can'?t process|unavailable)/i,
   /^\**\s*(đã\s+xảy ra\s+lỗi|có\s+lỗi\s+xảy ra)/i,
   /^\**\s*(lỗi|error|❌|⚠️)\s*[:!-]/i,
-  // Raw transport errors only when they open the reply ("Request failed with status code 502",
-  // "AxiosError: ETIMEDOUT"), so answers that explain an HTTP status are kept.
+  // Chỉ lọc lỗi transport thô ở đầu câu trả lời để vẫn giữ các giải thích về HTTP status.
   /^\**\s*(?:[\w.]*error\s*:\s*)?(?:\d{3}\s+)?(request failed|stream_error|internal server error|bad gateway|service unavailable|ECONNRESET|ETIMEDOUT)\b/i,
   /^(yêu cầu|request)\s+.{0,40}(mất quá nhiều thời gian|timed?\s?out|không hợp lệ)/i,
   /^yêu cầu này liên quan đến nội dung vi phạm chính sách/i,
@@ -37,23 +35,21 @@ const ERROR_MAX_CHARS = 400;
 const PLACEHOLDER_CONTENT = new Set(['', '...', '…', 'Calling tool...']);
 const FAKE_TOOL_PATTERNS = [
   /^\s*(```(json)?\s*)?\{\s*"(name|tool|action|function)"\s*:/i,
-  // Bare search arguments printed as the answer: {"query":"...","time_range":"day",...}
+  // Tham số search thô bị in ra như câu trả lời: {"query":"...","time_range":"day",...}
   /^\s*(```(json)?\s*)?(web_search\s*)?\{\s*"query"\s*:\s*"[^"]*"\s*(,[\s\S]*)?\}\s*(```)?\s*$/i,
   /waiting for tool|<\|?(tool_call|call|channel)\|?>/i
 ];
 
 /**
- * A model plan leaked from a tool round ("Attempt another search with English query.").
- * Matched per sentence, English/ASCII only, so real Vietnamese answers are never touched.
+ * Suy nghĩ/kế hoạch gọi tool bị rò rỉ ra câu trả lời.
+ * Chỉ khớp từng câu tiếng Anh/ASCII để không chạm vào nội dung tiếng Việt.
  */
 const TOOL_PLAN_PATTERNS = [
-  // "Attempt another search with English query", "Try a different engine"
   /^(?:attempt(?:ing)?|try(?:ing)?|let me|let's|i(?:'ll| will| need to| should| must)|we need to|need to|now)\b.{0,140}\b(?:query|queries|engine|engines|web_search|tool call)\b/i,
-  // "Let me search ...", "I'll look up ..."
   /^(?:let me|let's|i(?:'ll| will| need to| should| must)|we need to|now i(?:'ll| will))\s+(?:search|look ?up|browse)\b/i
 ];
 
-/** Remove leaked tool-plan sentences from the start of a reply. */
+/** Loại bỏ các câu tool-plan bị rò rỉ ở đầu câu trả lời. */
 function stripToolPlan(value) {
   let rest = String(value || '').trimStart();
   for (;;) {
@@ -65,7 +61,7 @@ function stripToolPlan(value) {
   return rest;
 }
 
-/** Per-turn boilerplate the bot prepends to user prompts; only the latest turn needs it. */
+/** Phần hướng dẫn hệ thống gắn vào prompt user ở mỗi turn; chỉ turn mới nhất cần giữ. */
 const USER_BOILERPLATE = [
   /\[Response guidance\][\s\S]*?\[\/Response guidance\]\s*/g
 ];
@@ -82,7 +78,7 @@ function isFailedAssistantMessage(message) {
   return content.length <= ERROR_MAX_CHARS && ERROR_PATTERNS.some(re => re.test(content));
 }
 
-/** Cut at a line/word boundary and close an unbalanced code fence. */
+/** Cắt chuỗi theo ranh giới dòng/từ và tự đóng code fence còn mở. */
 function shorten(value, maxChars) {
   if (value.length <= maxChars) return value;
   let cut = value.slice(0, maxChars);
@@ -98,15 +94,17 @@ function stripBoilerplate(value) {
 }
 
 /**
- * @param {Array<{role: string, content: string}>} messages full history incl. system messages
- * @returns {Array} cleaned copy; the input array and its messages are not mutated
+ * @param {Array<{role: string, content: string}>} messages Toàn bộ lịch sử gồm cả system message
+ * @returns {Array} Bản sao đã làm sạch; không thay đổi mảng và phần tử đầu vào
  */
 function cleanHistory(messages, options = {}) {
   const {
     maxMessages = HISTORY_MAX_MESSAGES,
     keepFull = HISTORY_KEEP_FULL,
     oldAssistantChars = HISTORY_OLD_ASSISTANT_CHARS,
-    oldUserChars = HISTORY_OLD_USER_CHARS
+    oldUserChars = HISTORY_OLD_USER_CHARS,
+    maxTokens = null,
+    tokenEstimator = null,
   } = options;
 
   if (!Array.isArray(messages) || messages.length === 0) return [];
@@ -127,13 +125,12 @@ function cleanHistory(messages, options = {}) {
     }
 
     if (i !== lastIndex && isFailedAssistantMessage(current)) {
-      // Drop the failed answer and the question that produced it.
+      // Bỏ câu trả lời lỗi cùng câu hỏi user ngay trước nó.
       if (prev?.role === 'user') kept.pop();
       continue;
     }
 
-    // A user turn directly followed by another user turn never got an answer
-    // (the request failed). Keep only the newer one instead of merging them.
+    // Hai turn user liên tiếp nghĩa là turn trước không có phản hồi (request lỗi): chỉ giữ turn mới hơn.
     if (current.role === 'user' && prev?.role === 'user') kept.pop();
 
     kept.push(current);
@@ -144,7 +141,7 @@ function cleanHistory(messages, options = {}) {
 
   const fullFrom = window.length - keepFull;
   const lastTurn = window.length - 1;
-  const cleaned = window.map((message, index) => {
+  let cleaned = window.map((message, index) => {
     if (typeof message.content !== 'string' || index === lastTurn) return message;
     const isOld = index < fullFrom;
 
@@ -158,10 +155,21 @@ function cleanHistory(messages, options = {}) {
     return content === message.content ? message : { ...message, content };
   });
 
+  if (Number.isFinite(maxTokens) && maxTokens > 0 && cleaned.length > 1) {
+    const estimate = typeof tokenEstimator === 'function'
+      ? tokenEstimator
+      : (msg) => Math.ceil(String(msg?.content || '').length / 3) + 6;
+    const totalTokens = (list) => list.reduce((sum, msg) => sum + estimate(msg), 0);
+    while (cleaned.length > 1 && totalTokens(cleaned) > maxTokens) {
+      cleaned = cleaned.slice(1);
+      while (cleaned.length > 1 && cleaned[0].role !== 'user') cleaned = cleaned.slice(1);
+    }
+  }
+
   return [...system, ...cleaned];
 }
 
-/** True when the whole reply is a printed tool call instead of an answer. */
+/** Trả về true nếu toàn bộ nội dung reply chỉ là raw tool call thay vì câu trả lời. */
 function isRawToolCall(value) {
   const content = String(value || '').trim();
   return content.length > 0 && content.length <= 2000 && FAKE_TOOL_PATTERNS.slice(0, 2).some(re => re.test(content));

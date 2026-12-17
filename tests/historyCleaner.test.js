@@ -108,7 +108,7 @@ test('stripToolPlan removes leaked English search plans but keeps real answers',
   assert.equal(stripToolPlan('Attempt another search with English query.Attempt search again with different engine.'), '');
   assert.equal(stripToolPlan("Let me search for the latest CN patch.\n\nBản CN mới nhất là Thương Lan."), 'Bản CN mới nhất là Thương Lan.');
   assert.equal(stripToolPlan('Bản CN mới nhất là Thương Lan. Try it out!'), 'Bản CN mới nhất là Thương Lan. Try it out!');
-  // Real English answers that merely mention searching are kept.
+  // Giữ nguyên câu trả lời tiếng Anh hợp lệ dù có nhắc đến từ search.
   assert.equal(stripToolPlan('Try restarting your router, then search again.'), 'Try restarting your router, then search again.');
   assert.equal(stripToolPlan('You can search the wiki for boss guides.'), 'You can search the wiki for boss guides.');
 });

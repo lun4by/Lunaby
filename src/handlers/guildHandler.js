@@ -63,8 +63,7 @@ function findDefaultChannel(guild) {
 }
 
 async function handleGuildLeave(guild) {
-  // GuildDelete also fires when a guild goes unavailable during a Discord outage.
-  // The bot is still in that guild, so its settings, warnings and XP must stay.
+  // GuildDelete cũng fire khi Discord outage khiến guild tạm unavailable, không được xóa data.
   if (guild.available === false) {
     logger.warn('guild_deploy', `Guild ${guild.id} became unavailable; keeping its data`);
     return;
@@ -98,7 +97,6 @@ async function handleGuildJoin(guild) {
       return;
     }
 
-    // Slash commands are global, so a new guild has them right away.
     rememberGuildName(guild);
 
     const defaultChannel = findDefaultChannel(guild);
@@ -114,7 +112,6 @@ async function handleGuildJoin(guild) {
   }
 }
 
-/** Leave every blacklisted guild this shard is in. */
 async function leaveBlacklistedGuilds(client) {
   let left = 0;
   for (const guild of client.guilds.cache.values()) {

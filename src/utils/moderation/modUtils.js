@@ -14,9 +14,9 @@ async function logModAction({ guildId, targetId, moderatorId, action, reason, du
 }
 
 /**
- * Whether the person running the command may act on `targetMember`.
- * Nobody acts on the server owner or on themselves; otherwise the actor's
- * highest role must be above the target's. Unknown role positions deny.
+ * Kiểm tra người dùng có quyền thực hiện moderation trên `targetMember` hay không.
+ * Không thể tác động lên server owner hoặc chính mình; role cao nhất của người thực hiện
+ * phải cao hơn target, và từ chối nếu không xác định được vị trí role.
  */
 function canModerateMember(interaction, targetMember) {
   const guild = interaction.guild;
@@ -31,7 +31,7 @@ function canModerateMember(interaction, targetMember) {
   return actorPosition > targetPosition;
 }
 
-/** Short AI-written message for a moderation action; null when the AI is unavailable. */
+/** Thông báo moderation ngắn do AI tạo; trả về null nếu AI không khả dụng. */
 function generateModMessage(interaction, promptKey, variables) {
   const prompt = AICore.renderTemplate(prompts.moderation[promptKey], variables);
   return AICore.getOneTimeCompletion(prompt, { language: interaction.t?.('system.lang_name') });

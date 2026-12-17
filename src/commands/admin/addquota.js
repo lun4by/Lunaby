@@ -7,17 +7,17 @@ const { isSlashCommandInteraction, resolveHybridPrefix } = require('../../utils/
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('addquota')
-        .setDescription('Thêm hoặc bớt lượt sử dụng Lunaby Pro cho một người dùng (Admin Only)')
+        .setDescription('Thêm hoặc bớt lượt tạo ảnh Lunaby Vision cho một người dùng (Admin Only)')
         .addUserOption(option =>
             option.setName('user')
-                .setDescription('Người dùng cần thay đổi lượt Lunaby Pro')
+                .setDescription('Người dùng cần thay đổi lượt Lunaby Vision')
                 .setRequired(true))
         .addIntegerOption(option =>
             option.setName('amount')
-                .setDescription('Số lượt Lunaby Pro muốn cộng thêm (dùng số âm để trừ đi)')
+                .setDescription('Số lượt Lunaby Vision muốn cộng thêm (dùng số âm để trừ đi)')
                 .setRequired(true)),
 
-    prefix: { name: 'addquota', aliases: ['givequota', 'setquota'], description: 'Thêm/bớt quota cho user', adminOnly: true },
+    prefix: { name: 'addquota', aliases: ['givequota', 'setquota'], description: 'Thêm/bớt quota tạo ảnh cho user', adminOnly: true },
     cooldown: 5,
 
     async execute(interaction) {
@@ -43,7 +43,7 @@ module.exports = {
 
         try {
             const beforeStats = await QuotaService.getUserMessageStats(targetUser.id);
-            if (beforeStats.limits.period === -1) {
+            if (beforeStats.limits.imagePeriod === -1) {
                 return interaction.reply({
                     content: `${emojis.error} ${interaction.t('commands.admin.addquota.unlimited_owner', { tag: targetUser.tag })}`,
                     flags: MessageFlags.Ephemeral
@@ -54,9 +54,9 @@ module.exports = {
             const afterStats = await QuotaService.getUserMessageStats(targetUser.id);
 
             const actionWord = amount >= 0 ? interaction.t('commands.admin.addquota.success_add') : interaction.t('commands.admin.addquota.success_sub');
-            const oldLimitText = beforeStats.limits.period === -1 ? '∞' : beforeStats.limits.period;
-            const newLimitText = afterStats.limits.period === -1 ? '∞' : afterStats.limits.period;
-            const remainingText = afterStats.remaining.messages === -1 ? '∞' : afterStats.remaining.messages;
+            const oldLimitText = beforeStats.limits.imagePeriod === -1 ? '∞' : beforeStats.limits.imagePeriod;
+            const newLimitText = afterStats.limits.imagePeriod === -1 ? '∞' : afterStats.limits.imagePeriod;
+            const remainingText = afterStats.remaining.images === -1 ? '∞' : afterStats.remaining.images;
 
             await interaction.reply(
                 `${emojis.success} ${interaction.t('commands.admin.addquota.success_msg', {
@@ -66,7 +66,7 @@ module.exports = {
                     userTag: targetUser.tag,
                     oldLimit: oldLimitText,
                     newLimit: newLimitText,
-                    usage: afterStats.usage.current,
+                    usage: afterStats.imageUsage.current,
                     remaining: remainingText,
                 })}`
             );

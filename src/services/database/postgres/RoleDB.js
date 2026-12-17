@@ -1,7 +1,7 @@
 const db = require('./client');
 
 class RoleDB {
-  /** Stored role, or null when the user has none. Errors propagate to the caller. */
+  /** Role đã lưu, hoặc null nếu user chưa có. Lỗi sẽ được ném ra cho caller xử lý. */
   async getUserRole(userId) {
     const [row] = await db.query('SELECT role FROM user_roles WHERE user_id = ? LIMIT 1', [userId]);
     return row?.role || null;

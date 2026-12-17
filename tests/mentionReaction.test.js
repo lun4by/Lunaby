@@ -55,7 +55,7 @@ test('isBotMentioned detects direct bot mention, @here/@everyone, and bot role m
     true
   );
 
-  // Unrelated user or unrelated role should not trigger
+  // User hoặc role không liên quan thì không kích hoạt
   assert.equal(isBotMentioned(createMessage({ mentionedUserIds: ['user-2'] }), client), false);
   assert.equal(
     isBotMentioned(createMessage({ mentionedRoleIds: ['role-other'], botRoleIds: ['role-bot'] }), client),

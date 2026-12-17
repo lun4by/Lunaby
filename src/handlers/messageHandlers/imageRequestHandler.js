@@ -6,7 +6,6 @@ const ErrorHandler = require('../../utils/core/ErrorHandler');
 const emojis = require('../../config/emojis');
 const { IMAGE_FILLER_SUBJECT_REGEX } = require('../../config/patterns');
 
-/** Image failures in words a user can act on. */
 function imageErrorMessage(error) {
   const status = error?.status || error?.statusCode || error?.response?.status;
   if (status === 502 || status === 503) {
@@ -33,7 +32,6 @@ async function handleImageRequest(message, prompt, typingController = null) {
     const waitMsg = await message.reply(`${emojis.image.sparkle} Chờ xíu nhaa, Lunaby đang vẽ cho bạn nà...`);
     typingController?.refresh();
 
-    // Content rules for images are enforced by LunabyAPI.
     const image = await AICore.generateImage(prompt);
     await waitMsg.edit({
       content: `${emojis.image.sparkle} Đây là tác phẩm Lunaby vẽ cho bạn nè`,

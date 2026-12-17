@@ -4,7 +4,6 @@ const { MOD_LOG_RETENTION_DAYS, MOD_LOG_CLEANUP_INTERVAL_MS } = require('../../.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Days to keep mod logs: MOD_LOG_RETENTION_DAYS when set (0 = keep all), else the default. */
 function logRetentionDays() {
   const value = parseInt(process.env.MOD_LOG_RETENTION_DAYS, 10);
   return Number.isInteger(value) && value >= 0 ? value : MOD_LOG_RETENTION_DAYS;
@@ -154,7 +153,6 @@ class ModerationDB {
     }
   }
 
-  /** Delete mod logs older than `days`. 0 or less keeps everything. Returns the number deleted. */
   async cleanupOldLogs(days = logRetentionDays()) {
     if (!(days > 0)) return 0;
     try {
@@ -167,7 +165,6 @@ class ModerationDB {
     }
   }
 
-  /** Clean up now, then once a day. Does nothing when retention is 0. Safe to call twice. */
   async startLogCleanup() {
     if (!(logRetentionDays() > 0)) return;
     await this.cleanupOldLogs();

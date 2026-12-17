@@ -6,7 +6,7 @@ const { ROLE_LIMITS, ROLE_IMAGE_LIMITS, QUOTA_PERIOD_DAYS, USER_ROLES, UNLIMITED
 const DAY_MS = 86400000;
 const PERIOD_MS = QUOTA_PERIOD_DAYS * DAY_MS;
 
-/** Defaults used by older versions; rows still holding them get the current default. */
+// Giá trị mặc định của các phiên bản cũ để tự nâng cấp sang cấu hình mới.
 const LEGACY_LIMITS = { user: [10] };
 const LEGACY_IMAGE_LIMITS = { pro: [25], user: [10] };
 
@@ -22,12 +22,7 @@ function limitsForRole(role) {
   };
 }
 
-/**
- * Message and image quotas over a rolling 30-day period.
- * Owner/admin are unlimited and their usage is not recorded.
- */
 class QuotaService {
-  /** Quota row for the user: created on first use, period reset when it has expired. */
   async getQuota(userId, role) {
     let quota = await QuotaDB.get(userId);
 
@@ -48,7 +43,6 @@ class QuotaService {
       };
     }
 
-    // Move limits to the role's current ones when they are unlimited or still an old default.
     const roleLimits = limitsForRole(role);
     const nextLimits = {
       period: shouldUpgrade(quota.limits.period, roleLimits.period, LEGACY_LIMITS[role]) ? roleLimits.period : quota.limits.period,
@@ -78,7 +72,7 @@ class QuotaService {
       const remaining = limit - usage.current;
       return { allowed: remaining >= estimated, remaining, role, current: usage.current, limit, estimated };
     } catch (error) {
-      // Do not lock users out of the bot because the quota table is unreachable.
+      // Fail-open khi bảng quota lỗi để không chặn người dùng dùng bot.
       logger.error('quota_service', `Error while checking ${type} quota for ${userId}:`, error);
       return { allowed: true, remaining: 0, role: USER_ROLES.USER, error: error.message };
     }
@@ -141,7 +135,6 @@ class QuotaService {
     };
   }
 
-  /** Apply the limits of a role after it was assigned. */
   async syncQuotaForRole(userId, role) {
     const limits = limitsForRole(role);
     await this.getQuota(userId, role);

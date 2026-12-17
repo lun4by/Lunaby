@@ -76,8 +76,8 @@ function buildUsageField(icon, title, current, max, remaining, interaction) {
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('quota')
-        .setDescription('Kiểm tra số lượt sử dụng Lunaby Pro và Lunaby Vision còn lại của bạn'),
-    prefix: { name: 'quota', aliases: ['limit', 'usage'], description: 'Kiểm tra lượt sử dụng Lunaby Pro và Lunaby Vision' },
+        .setDescription('Kiểm tra lượt tạo ảnh Lunaby Vision và thống kê sử dụng của bạn'),
+    prefix: { name: 'quota', aliases: ['limit', 'usage'], description: 'Kiểm tra lượt tạo ảnh Lunaby Vision' },
     cooldown: 5,
 
     async execute(interaction) {

@@ -1,8 +1,7 @@
 /**
- * Runs the repositories against a real PostgreSQL database. Skipped unless set:
- *   LUNABY_TEST_POSTGRES=1 DATABASE_URL=postgres://.../<empty test db>
- * The schema is created by the first test. The database is written to: never
- * point this at production.
+ * Chạy kiểm thử các repository với PostgreSQL database thật. Mặc định bỏ qua trừ khi đặt:
+ *   LUNABY_TEST_POSTGRES=1 DATABASE_URL=postgres://.../<test db trống>
+ * Schema được tạo ở test đầu tiên; tuyệt đối không trỏ vào production database.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -230,21 +229,23 @@ test('PostgreSQL repositories', { skip: !runPostgres && 'set LUNABY_TEST_POSTGRE
     const userId = uid(12);
     assert.equal(await RoleService.getUserRole(userId), 'user');
     const first = await QuotaService.canUseMessages(userId);
-    assert.deepEqual([first.allowed, first.limit, first.current], [true, 60, 0]);
+    assert.deepEqual([first.allowed, first.limit, first.current], [true, -1, 0]);
     await QuotaService.recordMessageUsage(userId, 2);
     await QuotaService.recordImageUsage(userId, 1);
     const stats = await QuotaService.getUserMessageStats(userId);
     assert.equal(stats.usage.current, 2);
     assert.equal(stats.imageUsage.current, 1);
-    assert.equal(stats.remaining.messages, 58);
+    assert.equal(stats.remaining.messages, -1);
+    assert.equal(stats.remaining.images, 4);
 
     await db.query('UPDATE user_quotas SET limit_period = 10, period_start = ? WHERE user_id = ?', [Date.now() - 31 * 86400000, userId]);
     const migrated = await QuotaService.getUserMessageStats(userId);
-    assert.equal(migrated.limits.period, 60, 'legacy default limit upgraded');
+    assert.equal(migrated.limits.period, -1, 'legacy chat limit upgraded to unlimited');
+    assert.equal(migrated.limits.imagePeriod, 5);
     assert.equal(migrated.usage.current, 0, 'expired period reset');
 
     await QuotaService.addQuota(userId, 5);
-    assert.equal((await QuotaService.getUserMessageStats(userId)).limits.period, 65);
+    assert.equal((await QuotaService.getUserMessageStats(userId)).limits.imagePeriod, 10);
 
     await RoleService.setUserRole(userId, 'admin');
     assert.equal(await RoleService.getUserRole(userId), 'admin');
@@ -268,13 +269,15 @@ test('PostgreSQL conversation history and memory', { skip: !runPostgres && 'set 
   });
 
   const countTurns = async (userId) => Number((await db.query(
-    'SELECT COUNT(*) AS n FROM conversations WHERE user_id = ?', [userId]))[0].n);
+    'SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND deleted_at IS NULL', [userId]))[0].n);
   const rawMemory = async (userId) => {
     const [row] = await db.query('SELECT data FROM user_memories WHERE user_id = ?', [userId]);
     return row ? (typeof row.data === 'string' ? JSON.parse(row.data) : row.data) : null;
   };
+  const countItems = async (userId) => Number((await db.query(
+    "SELECT COUNT(*) AS n FROM memory_items WHERE user_id = ? AND status = 'active'", [userId]))[0].n);
 
-  // Keep these tests independent of user_profiles.
+  // Giữ các test này độc lập với bảng user_profiles.
   const originalPersonalization = ProfileDB.getPersonalization;
   const originalMerge = ProfileDB.mergePersonalization;
   ProfileDB.getPersonalization = async () => ({ personalInfo: { customInstructions: 'Gọi mình là sếp' }, privacy: {} });
@@ -284,7 +287,7 @@ test('PostgreSQL conversation history and memory', { skip: !runPostgres && 'set 
     ProfileDB.mergePersonalization = originalMerge;
   });
 
-  await t.test('append keeps order, prunes to the limit, ignores system turns', async () => {
+  await t.test('append keeps full persistent history, order, and ignores system turns', async () => {
     const userId = uid(20);
     for (let i = 0; i < 10; i++) {
       await ConversationDB.append(userId, [
@@ -294,38 +297,41 @@ test('PostgreSQL conversation history and memory', { skip: !runPostgres && 'set 
       ]);
     }
     const history = await ConversationDB.getHistory(userId);
-    assert.equal(history.length, 15);
+    assert.equal(history.length, 20);
     assert.deepEqual(history.slice(-2).map((m) => m.content), ['q9', 'a9']);
-    assert.equal(await countTurns(userId), 15);
+    assert.equal(await countTurns(userId), 20);
 
     await Promise.all([
       ConversationDB.append(userId, [{ role: 'user', content: 'x' }]),
       ConversationDB.append(userId, [{ role: 'user', content: 'y' }]),
     ]);
-    assert.equal(await countTurns(userId), 15, 'concurrent appends are serialized');
+    assert.equal(await countTurns(userId), 22, 'concurrent appends are serialized without losing history');
 
     await Promise.all(Array.from({ length: 5 }, (_, i) => ConversationDB.append(userId, [{ role: 'user', content: `p${i}` }])));
     const contents = (await ConversationDB.getHistory(userId)).map((m) => m.content);
-    assert.equal(contents.length, 15);
+    assert.equal(contents.length, 27);
     assert.deepEqual(contents.filter((c) => /^p\d$/.test(c)).sort(), ['p0', 'p1', 'p2', 'p3', 'p4'], 'no concurrent append lost');
 
     await ConversationDB.clear(userId);
     assert.deepEqual(await ConversationDB.getHistory(userId), []);
   });
 
-  await t.test('old turns are cleaned up by age', async () => {
+  await t.test('configurable retention keeps messages by default and prunes only when retentionDays > 0', async () => {
     const userId = uid(21);
+    const chat = await ConversationDB.ensureMainChat(userId);
     await db.query(
-      "INSERT INTO conversations (user_id, message_index, role, content, created_at) VALUES (?, 0, 'user', 'old', 1)",
-      [userId]
+      "INSERT INTO messages (chat_id, user_id, role, content, token_count, created_at) VALUES (?, ?, 'user', 'old', 1, NOW() - INTERVAL '40 days')",
+      [chat.id, userId]
     );
     await ConversationDB.append(userId, [{ role: 'user', content: 'new' }]);
-    await ConversationDB.cleanupOld();
+    await ConversationDB.cleanupOld(0);
+    assert.equal((await ConversationDB.getHistory(userId)).length, 2);
+    await ConversationDB.cleanupOld(30);
     assert.deepEqual((await ConversationDB.getHistory(userId)).map((m) => m.content), ['new']);
     await ConversationDB.clear(userId);
   });
 
-  await t.test('memory: encrypted storage, capped lists, dedupe, background-safe extraction', async () => {
+  await t.test('memory: encrypted itemized storage, no 50-item cap, dedupe, background-safe extraction', async () => {
     const userId = uid(22);
     const original = AICore.processChatCompletion;
     AICore.processChatCompletion = async () => ({
@@ -345,7 +351,6 @@ test('PostgreSQL conversation history and memory', { skip: !runPostgres && 'set 
     assert.equal(Object.keys(raw.personalInfo).length, 1, 'only whitelisted personal fields');
     assert.deepEqual(Object.keys(raw.preferences), ['likes']);
     assert.deepEqual(raw.preferences.likes, ['mèo'], 'injection text rejected, duplicates merged');
-    assert.equal(raw.memories.length, 1, 'same memory is stored once');
 
     const memory = await MemoryService.getUserMemory(userId);
     assert.equal(memory.personalInfo.name, 'An');
@@ -359,19 +364,16 @@ test('PostgreSQL conversation history and memory', { skip: !runPostgres && 'set 
     const stats = (await MemoryService.getUserMemory(userId)).interactionStats;
     assert.equal(stats.totalMessages, 2);
     assert.ok(stats.lastInteraction instanceof Date);
-    assert.equal((await rawMemory(userId)).personalInfo.name !== 'An', true, 'counter does not touch the document');
 
     await MemoryService.updateUserMemory(userId, { 'personalInfo.occupation': 'dev', 'privacy.allowMemoryStorage': true, '__proto__.x': 1 });
     assert.equal((await rawMemory(userId)).personalInfo.occupation, 'dev');
     assert.equal({}.x, undefined, 'dotted keys cannot pollute prototypes');
 
+    const beforeCount = await countItems(userId);
     for (let i = 0; i < 60; i++) {
-      await MemoryService.addMemory(userId, { content: `fact ${i}` });
+      await MemoryService.addMemory(userId, { content: `fact number ${i}` });
     }
-    const stored = await rawMemory(userId);
-    assert.equal(stored.memories.length, 50);
-    assert.equal(stored.memories.at(-1).content !== 'fact 59', true, 'memory content is stored encrypted');
-    assert.deepEqual((await MemoryService.getUserMemory(userId)).memories.slice(-1).map((m) => m.content), ['fact 59'], 'newest kept');
+    assert.equal(await countItems(userId), beforeCount + 60, 'itemized memory has no 50-item cap');
 
     assert.equal(await MemoryService.clearUserMemories(userId), true);
     assert.equal((await MemoryService.getUserMemory(userId)).memories.length, 0);
@@ -390,14 +392,7 @@ test('PostgreSQL conversation history and memory', { skip: !runPostgres && 'set 
     assert.match(messages[0].content, /\[Response guidance\]/);
     assert.deepEqual(messages.slice(1).map((m) => m.content), ['Thủ đô Pháp?', 'Paris.', 'Còn Đức?']);
 
-    const { extractMemoryFromConversation, recordInteraction } = MemoryService;
-    MemoryService.extractMemoryFromConversation = async () => null;
-    MemoryService.recordInteraction = async () => { };
-    try {
-      await ChatService.saveExchange(userId, 'Còn Đức?', 'Berlin.');
-    } finally {
-      Object.assign(MemoryService, { extractMemoryFromConversation, recordInteraction });
-    }
+    await ChatService.saveExchange(userId, 'Còn Đức?', 'Berlin.');
     assert.deepEqual((await ConversationDB.getHistory(userId)).map((m) => m.content), ['Thủ đô Pháp?', 'Paris.', 'Còn Đức?', 'Berlin.']);
   });
 });

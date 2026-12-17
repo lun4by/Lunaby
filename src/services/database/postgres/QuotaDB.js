@@ -17,7 +17,7 @@ const USAGE_COLUMNS = {
   image: ['current_image_usage', 'total_image_usage'],
 };
 
-/** Quota rows. Errors propagate so QuotaService can decide how to fail. */
+/** Dữ liệu quota. Ném lỗi ra ngoài để QuotaService tự quyết định cách xử lý fallback. */
 class QuotaDB {
   async get(userId) {
     const [row] = await db.query('SELECT * FROM user_quotas WHERE user_id = ? LIMIT 1', [userId]);
@@ -42,7 +42,7 @@ class QuotaDB {
     );
   }
 
-  /** `type` is 'chat' or 'image'. */
+  /** `type` là 'chat' hoặc 'image'. */
   async recordUsage(userId, type, amount, now = Date.now()) {
     const [current, total] = USAGE_COLUMNS[type];
     await db.query(
@@ -53,7 +53,7 @@ class QuotaDB {
 
   async addLimit(userId, amount, now = Date.now()) {
     await db.query(
-      'UPDATE user_quotas SET limit_period = GREATEST(0, limit_period + ?), updated_at = ? WHERE user_id = ? AND limit_period != -1',
+      'UPDATE user_quotas SET image_limit_period = GREATEST(0, image_limit_period + ?), updated_at = ? WHERE user_id = ? AND image_limit_period != -1',
       [amount, now, userId]
     );
   }

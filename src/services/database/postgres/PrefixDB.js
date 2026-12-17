@@ -9,8 +9,8 @@ const SCOPES = {
 };
 
 /**
- * Custom prefixes per user and per server. Resolved on every message, so
- * "no custom prefix" is cached as well, not only the prefixes that exist.
+ * Quản lý prefix tùy chỉnh theo từng user và server. Vì được resolve ở mỗi tin nhắn,
+ * cả trạng thái không có custom prefix cũng được cache chứ không chỉ những prefix đang tồn tại.
  */
 class PrefixDB {
   constructor() {
@@ -64,7 +64,7 @@ class PrefixDB {
   setServerPrefix(guildId, prefix) { return this.set('server', guildId, prefix); }
   removeServerPrefix(guildId) { return this.remove('server', guildId); }
 
-  /** User prefix, then server prefix, then the default. */
+  /** Ưu tiên prefix của user, sau đó tới prefix của server, cuối cùng là mặc định. */
   async resolvePrefix(userId, guildId) {
     return (await this.getUserPrefix(userId))
       || (guildId ? await this.getServerPrefix(guildId) : null)

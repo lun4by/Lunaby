@@ -1,18 +1,18 @@
 const logger = require("../../utils/core/logger.js");
 const prompts = require("../../config/prompts.js");
 const { Lunaby } = require("lunaby-sdk");
+const TokenBudget = require("./TokenBudget");
 const { AI_TIMEOUT_MS, DEFAULT_MAX_TOKENS } = require("../../config/constants.js");
 
 const MODEL_MAP = { default: "lunaby", image: "lunaby-vision" };
 const EMPTY_USAGE = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
 const DEFAULT_LANGUAGE = "Vietnamese";
 
-/** Main system prompt with the reply language filled in. */
 function buildSystemPrompt(language = DEFAULT_LANGUAGE) {
   return prompts.system.main.replace(/\$\{language\}/g, language || DEFAULT_LANGUAGE);
 }
 
-/** Fill `${name}` placeholders. Values are inserted as-is (no `$&` replacement patterns). */
+/** Thay thế placeholder `${name}` giữ nguyên giá trị gốc (tránh pattern `$&`). */
 function renderTemplate(template, variables = {}) {
   if (typeof template !== "string") return "";
   return template.replace(/\$\{(\w+)\}/g, (match, key) => (
@@ -24,7 +24,7 @@ function resolveModel(config) {
   return MODEL_MAP[config.modelType] || config.model || MODEL_MAP.default;
 }
 
-/** Strip bot-only options before the request reaches the API. */
+/** Loại bỏ các option nội bộ của bot trước khi gửi request lên API. */
 function buildRequestConfig(config) {
   const {
     modelType: _modelType,
@@ -57,7 +57,15 @@ function extractUsage(response) {
   return extractPayload(response)?.usage || response?.usage || EMPTY_USAGE;
 }
 
-/** Copy status / API message / request id from SDK and HTTP errors onto one Error. */
+function isContextLengthError(error) {
+  if (!error) return false;
+  const code = error.code || error.data?.code || error.data?.error?.code || "";
+  if (String(code).toUpperCase() === "CONTEXT_LENGTH_EXCEEDED") return true;
+  const text = `${error.message || ""} ${error.apiMessage || ""} ${error.apiError || ""}`;
+  return /context[_\s-]*(?:length|window|limit)|exceed(?:s|ed)?\s+(?:the\s+)?(?:model\s+)?context|too many tokens/i.test(text);
+}
+
+/** Chuẩn hóa status, API message và request_id từ lỗi SDK hoặc HTTP vào một Error. */
 function normalizeApiError(error) {
   const normalized = error instanceof Error
     ? error
@@ -109,14 +117,10 @@ class AICore {
     return this.api;
   }
 
-  /**
-   * One complete (non-streamed) chat answer. `messages` must already contain
-   * the system prompt.
-   */
   async processChatCompletion(messages, config = {}) {
     const api = this.ensureApi();
     try {
-      // The SDK aborts the request itself when the timeout passes.
+      const estimated = TokenBudget.estimateMessagesTokens(messages);
       const response = await api.chat.create(messages, {
         ...buildRequestConfig(config),
         timeout: config.timeoutMs || AI_TIMEOUT_MS,
@@ -124,29 +128,32 @@ class AICore {
       const payload = extractPayload(response);
       const choice = Array.isArray(payload.choices) ? payload.choices[0] : null;
       const content = extractText(choice?.message?.content ?? choice?.content ?? payload?.message?.content ?? payload?.content ?? "");
+      const usage = extractUsage(response);
+      if (usage?.prompt_tokens > 0) TokenBudget.calibrate(estimated, usage.prompt_tokens);
 
       if (!content.trim()) throw new Error("No content received");
-      return { content, usage: extractUsage(response) };
+      return { content, usage };
     } catch (error) {
       throw normalizeApiError(error);
     }
   }
 
-  /** Streamed chat answer; `onContent(chunk, accumulated)` runs for every chunk. */
   async processChatStream(messages, config = {}, onContent = async () => { }) {
     const api = this.ensureApi();
     try {
+      const estimated = TokenBudget.estimateMessagesTokens(messages);
       const stream = await api.chat.createStream(messages, buildRequestConfig(config));
       const content = await stream.process({ onContent });
+      const usage = extractUsage(stream);
+      if (usage?.prompt_tokens > 0) TokenBudget.calibrate(estimated, usage.prompt_tokens);
 
       if (!content?.trim()) throw new Error("No content received");
-      return { content, usage: extractUsage(stream) };
+      return { content, usage };
     } catch (error) {
       throw normalizeApiError(error);
     }
   }
 
-  /** Short single-turn answer (moderation messages); null on failure. */
   async getOneTimeCompletion(prompt, { language, ...config } = {}) {
     try {
       const result = await this.processChatCompletion([
@@ -184,4 +191,5 @@ module.exports = new AICore();
 module.exports.buildSystemPrompt = buildSystemPrompt;
 module.exports.renderTemplate = renderTemplate;
 module.exports.normalizeApiError = normalizeApiError;
+module.exports.isContextLengthError = isContextLengthError;
 module.exports.MODEL_MAP = MODEL_MAP;

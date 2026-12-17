@@ -3,8 +3,8 @@ const logger = require('../../../utils/core/logger');
 const TtlCache = require('../../../utils/core/ttlCache');
 
 /**
- * Commands disabled per channel. Checked on every command, so the disabled set
- * of each channel is cached and refreshed when this shard changes it.
+ * Các command bị tắt theo từng channel. Được kiểm tra ở mọi command nên tập command
+ * bị tắt của mỗi channel được cache và làm mới khi shard này thay đổi.
  */
 class CommandToggleDB {
   constructor() {

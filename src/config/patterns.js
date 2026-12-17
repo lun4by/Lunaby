@@ -1,11 +1,4 @@
-/**
- * Request detection for @mention messages. Each pattern needs an explicit
- * intent so ordinary questions ("tạo kế hoạch học", "lịch sử Việt Nam") stay chat.
- */
-
-// Image requests: an explicit drawing verb, then the subject (group 1).
-// "vẽ (giúp/cho) mình con mèo", "tạo/làm một bức tranh hoàng hôn", "minh họa ...",
-// "draw/paint me a dragon", "generate an image of ...", "image of a sunset".
+// Phân loại request khi @mention bot; cần intent rõ ràng để câu hỏi thường vẫn vào luồng chat.
 const PRONOUN = '(?:tôi|mình|em|anh|chị|tớ|tao|bạn|me)';
 const IMAGE_COMMAND_REGEX = new RegExp(
   '^(?:hãy\\s+|làm ơn\\s+|please\\s+)?'
@@ -22,15 +15,13 @@ const IMAGE_COMMAND_REGEX = new RegExp(
   'iu'
 );
 
-/** Drawing requests that are really about code or charts ("vẽ biểu đồ bằng python"). */
+// Yêu cầu vẽ biểu đồ/sơ đồ bằng code không phải vẽ tranh.
 const IMAGE_NOT_ART_REGEX = /\b(biểu đồ|đồ thị|chart|graph|plot|diagram|sơ đồ)\b|\b(python|matplotlib|javascript|code|excel|sql)\b/iu;
-/** Subjects too empty to draw ("vẽ đi", "vẽ cái gì đó"). */
 const IMAGE_FILLER_SUBJECT_REGEX = /^(đi|nha|nhé|thử|đi nào|cái gì đó|gì đó|gì cũng được|something|anything|it|this|that)[.!?\s]*$/iu;
 
-// "lịch sử trò chuyện", "bạn nhớ gì về mình", "conversation history". Group 1 is the rest of the request.
 const MEMORY_COMMAND_REGEX = /^(?:nhớ lại cuộc trò chuyện|lịch sử trò chuyện|lịch sử chat|trí nhớ của bạn|bạn nhớ gì|conversation history|chat history)(?:\s+(.*))?$/iu;
 
-// Programming requests: adds coding guidance to the system prompt, nothing else.
+// Request lập trình chỉ bổ sung hướng dẫn code vào system prompt.
 const CODE_COMMAND_REGEX = /```|\b(?:viết code|đoạn code|code|lập trình|debug|refactor|function|javascript|typescript|python|java|php|c\+\+|c#|golang|rust|kotlin|swift|sql|html|css|node\.?js|regex|api)\b/i;
 
 const MEMORY_ANALYSIS_SUMMARY_KEYWORDS = ['ngắn gọn', 'tóm tắt', 'summary'];

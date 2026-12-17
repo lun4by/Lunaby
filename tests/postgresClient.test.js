@@ -47,7 +47,7 @@ test('DATABASE_SSL_CA verifies against that CA and sslmode in the URL cannot ove
 
   const pem = '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----';
   process.env.DATABASE_URL = 'postgres://u:p@pg-x.aivencloud.com:26432/lunaby?sslmode=require';
-  process.env.DATABASE_SSL_CA = pem.replace(/\n/g, '\\n'); // as a one-line config var
+  process.env.DATABASE_SSL_CA = pem.replace(/\n/g, '\\n'); // dạng config var một dòng
   const config = poolConfig();
   assert.deepEqual(config.ssl, { rejectUnauthorized: true, ca: pem });
   assert.equal(config.connectionString, 'postgres://u:p@pg-x.aivencloud.com:26432/lunaby');

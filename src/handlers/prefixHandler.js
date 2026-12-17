@@ -6,7 +6,6 @@ const { findCommandByPrefix } = require('./commands/commandRegistry');
 const { PseudoInteraction } = require('./commands/prefixCommandRuntime');
 const CommandNoticeService = require('../services/system/CommandNoticeService');
 
-/** Run a prefix command (`l.help`). Returns true when the message was a command. */
 async function handlePrefixMessage(message, client) {
   if (message.author.bot) return false;
 

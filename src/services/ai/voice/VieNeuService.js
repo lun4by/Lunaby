@@ -62,7 +62,7 @@ class VieNeuService {
       throw new TTSError(TTS_ERROR_CODES.INVALID_AUDIO);
     }
 
-    // Raw for @discordjs/voice means 48 kHz, signed 16-bit little-endian stereo.
+    // Raw PCM cho @discordjs/voice: 48 kHz, signed 16-bit little-endian stereo.
     return Readable.from(
       decodeFrames(response.body, this.config.bufferMs, this.config.maxFrameBytes),
       { objectMode: false }

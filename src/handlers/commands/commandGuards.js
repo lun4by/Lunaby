@@ -32,12 +32,10 @@ async function resolveCommandAccess(userId) {
   };
 }
 
-/** Owner-only commands: restricted strictly to OWNER_ID. */
 function isOwnerCommand(command) {
   return Boolean(command?.ownerOnly || command?.prefix?.ownerOnly);
 }
 
-/** Bot-admin commands: flagged `adminOnly`, or anything in commands/admin. */
 function isAdminCommand(command) {
   return Boolean(command?.adminOnly || command?.prefix?.adminOnly || command?.category === 'admin');
 }
@@ -93,7 +91,7 @@ async function ensureMemberPermissions({
   requiredPermissions,
   deny,
 }) {
-  // Administrators pass every check; outside a guild there is no member, so it fails closed.
+  // Administrator luôn qua check này; ngoài guild không có member nên từ chối mặc định.
   if (!requiredPermissions || hasMemberPermission(member, requiredPermissions)) {
     return true;
   }
@@ -135,12 +133,7 @@ function getCommandCooldownSeconds(command) {
   return command?.cooldown ?? CooldownService.DEFAULT_COOLDOWN;
 }
 
-/**
- * Every check a command must pass before it runs, shared by slash and prefix
- * commands so both enforce the same rules in the same order.
- * `deny(reasonKey, extra)` sends the refusal in the right form.
- * Returns the cooldown to apply after the command ran, or null when denied.
- */
+/** Pipeline kiểm tra quyền truy cập dùng chung cho cả slash command và prefix command. */
 async function checkCommandAccess({ target, command, commandName, user, member, guildId, channelId, deny }) {
   const maintenance = await MaintenanceService.shouldBlockUser(user.id);
   if (maintenance) {

@@ -126,7 +126,7 @@ class ErrorHandler {
         return "Bot không có quyền thực hiện hành động này.";
 
       case this.ERROR_CATEGORIES.API:
-        // 5xx messages describe server internals (often in English): show a plain notice instead.
+        // Thông báo 5xx thường mô tả lỗi nội bộ server bằng tiếng Anh: hiển thị thông báo đơn giản thay thế.
         if (apiInfo.status === 502) {
           return "Dịch vụ AI phía máy chủ đang gặp sự cố. Vui lòng thử lại sau.";
         }

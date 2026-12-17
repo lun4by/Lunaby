@@ -18,19 +18,14 @@ const { createContainer } = require('../../utils/discord/builderFactory');
 const { formatNumber } = require('../../utils/text/string');
 const SHOP_TIMEOUT_MS = 120000;
 const SHOP_PACKAGE_GROUPS = [
-  { type: 'chat', title: '**Gói Lunaby Pro**' },
-  { type: 'image', title: '**Gói Lunaby Vision**' },
+  { type: 'image', title: '**Gói Lunaby Vision (Tạo ảnh)**' },
 ];
 
 const SHOP_ITEMS = [
-  { id: 'chat_1', type: 'chat', amount: 1, label: 'Pro x1', style: ButtonStyle.Primary },
-  { id: 'chat_5', type: 'chat', amount: 5, label: 'Pro x5', style: ButtonStyle.Primary },
-  { id: 'chat_10', type: 'chat', amount: 10, label: 'Pro x10', style: ButtonStyle.Primary },
-  { id: 'chat_25', type: 'chat', amount: 25, label: 'Pro x25', style: ButtonStyle.Primary },
-  { id: 'image_1', type: 'image', amount: 1, label: 'Vision x1', style: ButtonStyle.Secondary },
-  { id: 'image_3', type: 'image', amount: 3, label: 'Vision x3', style: ButtonStyle.Secondary },
-  { id: 'image_5', type: 'image', amount: 5, label: 'Vision x5', style: ButtonStyle.Secondary },
-  { id: 'image_10', type: 'image', amount: 10, label: 'Vision x10', style: ButtonStyle.Secondary },
+  { id: 'image_1', type: 'image', amount: 1, label: 'Vision x1', style: ButtonStyle.Primary },
+  { id: 'image_3', type: 'image', amount: 3, label: 'Vision x3', style: ButtonStyle.Primary },
+  { id: 'image_5', type: 'image', amount: 5, label: 'Vision x5', style: ButtonStyle.Primary },
+  { id: 'image_10', type: 'image', amount: 10, label: 'Vision x10', style: ButtonStyle.Primary },
 ];
 
 function getUsageConfig(type, interaction) {
@@ -219,7 +214,6 @@ function buildNavigationButtons(state, interaction, disabled = false) {
 }
 
 function buildShopComponents(user, credits, stats, state, interaction, disabled = false) {
-  // Dựng shop.
   const pageGroup = getPageGroup(state.page);
   const pageItems = getPageItems(state.page);
   const container = createContainer().setAccentColor(COLORS.LUNABY);

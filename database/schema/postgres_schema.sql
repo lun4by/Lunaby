@@ -1,10 +1,3 @@
--- Lunaby PostgreSQL schema
--- The bot runs this whole file at startup when a table is missing. Every
--- statement is idempotent (IF NOT EXISTS / OR REPLACE), so existing tables and
--- data are left as they are. It can also be applied manually:
---   psql "$DATABASE_URL" -f database/schema/postgres_schema.sql
-
--- Keeps updated_at current on every UPDATE (MariaDB's ON UPDATE CURRENT_TIMESTAMP).
 CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
 BEGIN
   NEW.updated_at = NOW();
@@ -210,8 +203,6 @@ CREATE TABLE IF NOT EXISTS system_notices (
 CREATE INDEX IF NOT EXISTS idx_system_notices_window ON system_notices (is_active, starts_at, expires_at);
 CREATE INDEX IF NOT EXISTS idx_system_notices_guild ON system_notices (guild_id, is_active, expires_at);
 
--- AI chat history: the last turns per user, oldest pruned on write, all turns
--- older than MAX_CONVERSATION_AGE_MS removed by a periodic cleanup.
 CREATE TABLE IF NOT EXISTS conversations (
   user_id VARCHAR(32) NOT NULL,
   message_index INT NOT NULL,
@@ -222,10 +213,6 @@ CREATE TABLE IF NOT EXISTS conversations (
 );
 CREATE INDEX IF NOT EXISTS idx_conversations_created_at ON conversations (created_at);
 
--- AI long-term memory, one row per user. `data` holds personalInfo (sensitive
--- fields encrypted), preferences, memories (content encrypted), currentContext
--- and privacy. The message counter has its own columns so it can be bumped
--- without rewriting the JSON.
 CREATE TABLE IF NOT EXISTS user_memories (
   user_id VARCHAR(32) PRIMARY KEY,
   data JSONB NOT NULL DEFAULT '{}',
@@ -234,7 +221,134 @@ CREATE TABLE IF NOT EXISTS user_memories (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- updated_at triggers, one per table that has the column as a timestamp.
+CREATE TABLE IF NOT EXISTS chats (
+  id UUID PRIMARY KEY,
+  user_id VARCHAR(32) NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'main' CHECK (kind IN ('main', 'side', 'guild', 'thread')),
+  scope_type TEXT NOT NULL DEFAULT 'user_private' CHECK (scope_type IN ('user_private', 'guild', 'channel', 'thread', 'chat')),
+  scope_id TEXT NOT NULL,
+  title TEXT,
+  parent_chat_id UUID REFERENCES chats(id) ON DELETE SET NULL,
+  context_mode TEXT CHECK (context_mode IN ('fresh', 'fork')),
+  summary TEXT,
+  summary_until_message_id BIGINT,
+  summary_version INT NOT NULL DEFAULT 0,
+  archived_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_main_chat_per_user
+  ON chats (user_id) WHERE kind = 'main' AND archived_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_chats_user_scope
+  ON chats (user_id, scope_type, scope_id) WHERE archived_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS messages (
+  id BIGSERIAL PRIMARY KEY,
+  chat_id UUID NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  user_id VARCHAR(32) NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'tool')),
+  content TEXT NOT NULL,
+  token_count INT,
+  source TEXT NOT NULL DEFAULT 'discord',
+  guild_id VARCHAR(32),
+  channel_id VARCHAR(32),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_messages_chat_id_id ON messages (chat_id, id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_messages_user_created ON messages (user_id, created_at DESC) WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS conversation_summaries (
+  id UUID PRIMARY KEY,
+  chat_id UUID NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  from_message_id BIGINT NOT NULL,
+  to_message_id BIGINT NOT NULL,
+  level INT NOT NULL DEFAULT 1,
+  summary TEXT NOT NULL,
+  decisions JSONB NOT NULL DEFAULT '[]',
+  open_tasks JSONB NOT NULL DEFAULT '[]',
+  entities JSONB NOT NULL DEFAULT '[]',
+  facts JSONB NOT NULL DEFAULT '[]',
+  unresolved_questions JSONB NOT NULL DEFAULT '[]',
+  token_count INT,
+  model TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_conv_summaries_chat_level_to
+  ON conversation_summaries (chat_id, level, to_message_id DESC);
+
+CREATE TABLE IF NOT EXISTS memory_items (
+  id UUID PRIMARY KEY,
+  user_id VARCHAR(32) NOT NULL,
+  scope_type TEXT NOT NULL DEFAULT 'user_private' CHECK (scope_type IN ('user_private', 'guild', 'channel', 'thread', 'chat')),
+  scope_id TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN (
+    'profile', 'preference', 'fact', 'relationship', 'project',
+    'goal', 'commitment', 'event', 'decision', 'instruction'
+  )),
+  attribute_key TEXT,
+  content TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  tags JSONB NOT NULL DEFAULT '[]',
+  embedding JSONB,
+  importance SMALLINT NOT NULL DEFAULT 5 CHECK (importance BETWEEN 1 AND 10),
+  confidence REAL NOT NULL DEFAULT 0.8 CHECK (confidence BETWEEN 0 AND 1),
+  sensitivity TEXT NOT NULL DEFAULT 'normal' CHECK (sensitivity IN ('public', 'normal', 'private', 'sensitive')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('candidate', 'active', 'superseded', 'expired', 'deleted')),
+  valid_from TIMESTAMPTZ,
+  valid_until TIMESTAMPTZ,
+  last_confirmed_at TIMESTAMPTZ,
+  superseded_by UUID REFERENCES memory_items(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_memory_items_user_scope_status
+  ON memory_items (user_id, scope_type, scope_id, status);
+CREATE INDEX IF NOT EXISTS idx_memory_items_user_hash
+  ON memory_items (user_id, content_hash);
+CREATE INDEX IF NOT EXISTS idx_memory_items_user_attr
+  ON memory_items (user_id, attribute_key) WHERE status = 'active' AND attribute_key IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS memory_sources (
+  id BIGSERIAL PRIMARY KEY,
+  memory_id UUID NOT NULL REFERENCES memory_items(id) ON DELETE CASCADE,
+  message_id BIGINT REFERENCES messages(id) ON DELETE SET NULL,
+  chat_id UUID REFERENCES chats(id) ON DELETE SET NULL,
+  source TEXT NOT NULL DEFAULT 'auto-extracted',
+  quote TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_memory_sources_unique_msg
+  ON memory_sources (memory_id, message_id) WHERE message_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS memory_tombstones (
+  user_id VARCHAR(32) NOT NULL,
+  content_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, content_hash)
+);
+
+CREATE TABLE IF NOT EXISTS memory_jobs (
+  id UUID PRIMARY KEY,
+  user_id VARCHAR(32) NOT NULL,
+  chat_id UUID REFERENCES chats(id) ON DELETE CASCADE,
+  type TEXT NOT NULL CHECK (type IN (
+    'extract_memory', 'embed_memory', 'compact_chat',
+    'expire_memory', 'rebuild_summary'
+  )),
+  payload JSONB NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'succeeded', 'failed')),
+  attempts INT NOT NULL DEFAULT 0,
+  run_after TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  locked_at TIMESTAMPTZ,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_memory_jobs_queued
+  ON memory_jobs (status, run_after, created_at);
+CREATE INDEX IF NOT EXISTS idx_memory_jobs_user
+  ON memory_jobs (user_id, type, status);
+
 CREATE OR REPLACE TRIGGER trg_user_prefixes_updated_at BEFORE UPDATE ON user_prefixes FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE OR REPLACE TRIGGER trg_server_prefixes_updated_at BEFORE UPDATE ON server_prefixes FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE OR REPLACE TRIGGER trg_mod_settings_updated_at BEFORE UPDATE ON mod_settings FOR EACH ROW EXECUTE FUNCTION set_updated_at();
@@ -247,3 +361,5 @@ CREATE OR REPLACE TRIGGER trg_user_profiles_updated_at BEFORE UPDATE ON user_pro
 CREATE OR REPLACE TRIGGER trg_user_economy_updated_at BEFORE UPDATE ON user_economy FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE OR REPLACE TRIGGER trg_lvoice_config_updated_at BEFORE UPDATE ON lvoice_config FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE OR REPLACE TRIGGER trg_user_memories_updated_at BEFORE UPDATE ON user_memories FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE OR REPLACE TRIGGER trg_chats_updated_at BEFORE UPDATE ON chats FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE OR REPLACE TRIGGER trg_memory_items_updated_at BEFORE UPDATE ON memory_items FOR EACH ROW EXECUTE FUNCTION set_updated_at();

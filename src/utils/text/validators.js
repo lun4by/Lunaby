@@ -19,8 +19,8 @@ class Validators {
   }
 
   /**
-   * Messages ready for the API: invalid entries removed, failed turns and old
-   * overflow dropped (see historyCleaner), consecutive same-role turns merged.
+   * Chuẩn hóa danh sách tin nhắn trước khi gửi lên API: loại bỏ mục không hợp lệ,
+   * bỏ turn lỗi/tràn cũ (theo historyCleaner) và gộp các turn liên tiếp cùng role.
    */
   static cleanMessages(messages) {
     if (!Array.isArray(messages)) return [];

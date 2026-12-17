@@ -38,7 +38,6 @@ module.exports = {
             });
         }
 
-        // Hỗ trợ cả slash và prefix
         let subcommand;
         try {
             subcommand = interaction.options.getSubcommand();
@@ -46,7 +45,6 @@ module.exports = {
             subcommand = null;
         }
 
-        // Fallback cho prefix: lấy args[0] làm subcommand
         if (!subcommand && interaction.args?.length > 0) {
             subcommand = interaction.args[0]?.toLowerCase();
         }
@@ -82,7 +80,6 @@ async function handleSetup(interaction) {
         || (interaction.args?.length > 1 ? interaction.args.slice(1).join(' ') : null)
         || 'Tạo Phòng Riêng';
 
-    // Kiểm tra xem đã thiết lập chưa
     const existing = await LVoiceDB.getConfig(guild.id);
     if (existing) {
         return interaction.editReply({
@@ -91,20 +88,17 @@ async function handleSetup(interaction) {
     }
 
     try {
-        // Tạo category
         const category = await guild.channels.create({
             name: categoryName,
             type: ChannelType.GuildCategory,
         });
 
-        // Tạo kênh voice creator bên trong category
         const creatorChannel = await guild.channels.create({
             name: `${emojis.lvoice.createChannel} Tạo Kênh Voice`,
             type: ChannelType.GuildVoice,
             parent: category.id,
         });
 
-        // Lưu config vào DB
         const config = {
             creatorChannelId: creatorChannel.id,
             categoryId: category.id,
@@ -115,7 +109,6 @@ async function handleSetup(interaction) {
 
         await LVoiceDB.setConfig(guild.id, config);
 
-        // Cập nhật cache
         creatorChannels.set(creatorChannel.id, {
             guildId: guild.id,
             categoryId: category.id,
@@ -169,24 +162,20 @@ async function handleDisable(interaction) {
     }
 
     try {
-        // Xóa kênh creator
         try {
             const creatorChannel = await guild.channels.fetch(config.creatorChannelId);
             if (creatorChannel) await creatorChannel.delete('LVoice disabled');
-        } catch (e) { /* channel có thể đã bị xóa trước đó */ }
+        } catch (e) { }
 
-        // Xóa category (nếu trống)
         try {
             const category = await guild.channels.fetch(config.categoryId);
             if (category && category.children.cache.size === 0) {
                 await category.delete('LVoice disabled');
             }
-        } catch (e) { /* category có thể đã bị xóa trước đó */ }
+        } catch (e) { }
 
-        // Xóa cache
         creatorChannels.delete(config.creatorChannelId);
 
-        // Xóa DB
         await LVoiceDB.deleteConfig(guild.id);
 
         await interaction.editReply({
