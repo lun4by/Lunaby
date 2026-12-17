@@ -3,6 +3,7 @@ const MemoryService = require('./MemoryService');
 const AICore = require('./AICore');
 const prompts = require('../../config/prompts');
 const Validators = require('../../utils/text/validators');
+const SecurityUtils = require('../../utils/security/SecurityUtils');
 const textUtils = require('../../utils/text/textUtils');
 const logger = require('../../utils/core/logger');
 const {
@@ -21,14 +22,23 @@ const {
 } = require('../../config/patterns');
 
 const MAX_CUSTOM_INSTRUCTIONS_LENGTH = 1500;
+const MAX_DISPLAY_NAME_LENGTH = 64;
+
+function sanitizeDisplayName(displayName) {
+  if (typeof displayName !== 'string') return '';
+  const singleLine = displayName.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_DISPLAY_NAME_LENGTH);
+  if (!singleLine) return '';
+  return SecurityUtils.validateMemoryContent(singleLine).isValid ? singleLine : '';
+}
 
 /**
  * Builds the request for one chat turn and stores the finished exchange.
  *
- * What is sent: one system message (persona, reply language, custom
- * instructions, remembered facts, response guidance) + recent history + the
- * user's message. What is stored: only the user's text and the reply, so the
- * guidance and memory block are not repeated in every later request.
+ * What is sent: one system message (persona, reply language, current user's
+ * display name when available, custom instructions, remembered facts, response
+ * guidance) + recent history + the user's message. What is stored: only the
+ * user's text and the reply, so the guidance and memory block are not repeated
+ * in every later request.
  */
 class ChatService {
   detectRequestType(text) {
@@ -43,8 +53,13 @@ class ChatService {
     return { type: REQUEST_TYPES.CHAT, match: null };
   }
 
-  buildSystemPrompt({ language, memory, content, isCode, isNewConversation }) {
+  buildSystemPrompt({ language, memory, displayName, content, isCode, isNewConversation }) {
     const sections = [AICore.buildSystemPrompt(language)];
+
+    const safeDisplayName = sanitizeDisplayName(displayName);
+    if (safeDisplayName) {
+      sections.push(`[Current user]\nDiscord display name: ${safeDisplayName}`);
+    }
 
     const instructions = String(memory?.personalInfo?.customInstructions || '').trim();
     if (instructions) {
@@ -67,7 +82,7 @@ class ChatService {
   }
 
   /** Messages for the API: system prompt, cleaned recent history, then `content`. */
-  async buildMessages({ userId, content, language, isCode = false }) {
+  async buildMessages({ userId, displayName = '', content, language, isCode = false }) {
     const [history, memory] = await Promise.all([
       ConversationDB.getHistory(userId),
       MemoryService.getUserMemory(userId),
@@ -77,6 +92,7 @@ class ChatService {
     const system = this.buildSystemPrompt({
       language,
       memory,
+      displayName,
       content,
       isCode,
       isNewConversation: turns.length <= 1,

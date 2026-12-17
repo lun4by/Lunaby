@@ -5,6 +5,19 @@ const { replaceOrReply } = require('../../utils/discord/replyUtils');
 const ErrorHandler = require('../../utils/core/ErrorHandler');
 const logger = require('../../utils/core/logger');
 
+/** Resolve the user's Discord display name for the current guild/message. */
+function resolveDisplayName(message) {
+  const userId = message?.author?.id;
+  return (
+    message?.member?.displayName
+    || (userId ? message?.guild?.members?.cache?.get(userId)?.displayName : null)
+    || message?.author?.displayName
+    || message?.author?.globalName
+    || message?.author?.username
+    || ''
+  );
+}
+
 /** Answer a chat or code request: stream the reply, fall back to one complete answer. */
 async function handleChatRequest(message, content, { typingController = null, isCode = false } = {}) {
   const userId = message.author.id;
@@ -17,7 +30,8 @@ async function handleChatRequest(message, content, { typingController = null, is
   }
 
   const language = message.t('system.lang_name');
-  const messages = await ChatService.buildMessages({ userId, content, language, isCode });
+  const displayName = resolveDisplayName(message);
+  const messages = await ChatService.buildMessages({ userId, displayName, content, language, isCode });
 
   let reply;
   try {
@@ -45,4 +59,4 @@ async function handleChatRequest(message, content, { typingController = null, is
   await QuotaService.recordMessageUsage(userId, 1);
 }
 
-module.exports = { handleChatRequest };
+module.exports = { handleChatRequest, resolveDisplayName };
