@@ -10,7 +10,7 @@ const { SUPPORT_SERVER_URL } = require('../../utils/discord/blacklistUtils');
 const { formatNumber } = require('../../utils/text/string');
 
 const DISCORD_BOT_PERMISSIONS = process.env.DISCORD_BOT_PERMISSIONS || '0';
-const WEBSITE_URL = process.env.WEBSITE_URL || 'https://lunaby.tech';
+const WEBSITE_URL = process.env.WEBSITE_URL || 'https://lun4by.app';
 
 module.exports = {
     data: new SlashCommandBuilder()
