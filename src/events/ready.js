@@ -82,6 +82,7 @@ async function loadBotCommands(client, loadCommands) {
 async function initializeReadyState(client, loadCommands) {
   await Promise.all([
     runStartupStep('PostgreSQL init', initializeDatabase),
+    runStartupStep('Redis init', () => require('../services/system/CooldownStore').init()),
     runStartupStep('Command loading', () => loadBotCommands(client, loadCommands)),
     runStartupStep('i18n init', () => require('../services/i18n/i18nManager').init()),
   ]);

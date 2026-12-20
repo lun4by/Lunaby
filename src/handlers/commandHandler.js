@@ -48,7 +48,7 @@ async function handleCommand(interaction, client) {
     if (!access) return;
 
     await command.execute(interaction);
-    setCommandCooldown(interaction.user.id, commandName, access.cooldownSeconds);
+    await setCommandCooldown(interaction.user.id, commandName, access.cooldownSeconds);
     await CommandNoticeService.appendActiveNotice(interaction);
   } catch (error) {
     logger.error(

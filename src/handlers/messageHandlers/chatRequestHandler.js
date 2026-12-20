@@ -29,7 +29,7 @@ async function handleChatRequest(message, content, { typingController = null, is
   if (CHAT_COOLDOWN_SECONDS > 0) {
     const role = await RoleService.getUserRole(userId);
     if (!RoleService.isPrivilegedRole(role)) {
-      const cooldown = CooldownService.check(userId, CHAT_COOLDOWN_KEY, CHAT_COOLDOWN_SECONDS);
+      const cooldown = await CooldownService.check(userId, CHAT_COOLDOWN_KEY);
       if (cooldown.onCooldown) {
         typingController?.stop();
         const notice = message.t('system.chat_cooldown_wait', {
@@ -39,7 +39,7 @@ async function handleChatRequest(message, content, { typingController = null, is
         await message.reply(notice).catch(() => { });
         return;
       }
-      CooldownService.set(userId, CHAT_COOLDOWN_KEY, CHAT_COOLDOWN_SECONDS);
+      await CooldownService.set(userId, CHAT_COOLDOWN_KEY, CHAT_COOLDOWN_SECONDS);
     }
   }
 

@@ -39,6 +39,7 @@
     "lunaby-sdk": "^2.1.1",
     "opusscript": "^0.1.1",
     "pg": "^8.23.1",
+    "redis": "^6.4.0",
     "topgg-autoposter": "^2.0.2"
   },
   "devDependencies": {

@@ -30,7 +30,10 @@ Lunaby vừa được tái cấu trúc theo mô hình hướng dịch vụ (Serv
 - **`src/services/ai/`**: `AICore.js` (gọi LunabyAPI), `ChatService.js` (dựng prompt, lịch sử, lưu hội thoại), `MemoryService.js` (trí nhớ dài hạn), `StreamingService.js` (stream câu trả lời vào Discord).
 - **`src/services/user/`**: `QuotaService.js`, `RoleService.js`, `XPService.js`, `CooldownService.js`, `BlacklistService.js`, `CreditsService.js`, `EconomyService.js`.
 - **`src/services/database/postgres/`**: `client.js` (pool, transaction, tự tạo bảng còn thiếu) và mỗi nhóm bảng một repository: `GuildSettingsDB`, `ModerationDB`, `CommandToggleDB`, `LevelDB`, `ProfileDB`, `EconomyDB`, `SystemNoticeDB`, `BotSettingsDB`, `LVoiceDB`, `BlacklistDB`, `PrefixDB`, `QuotaDB`, `RoleDB`, `ConsentDB`, `ConversationDB` (lịch sử trò chuyện, tự dọn tin cũ), `MemoryDB` (trí nhớ dài hạn của AI).
+- **`src/services/system/CooldownStore.js`**: kho cooldown ngắn hạn dùng chung giữa các shard qua Redis (tuỳ chọn, xem bên dưới).
 - **`src/handlers/`**: điều phối lệnh slash/prefix (dùng chung `commands/commandGuards.js`), tin nhắn @mention và sự kiện guild.
+
+**Redis (tuỳ chọn):** mỗi shard là một process riêng, nên người dùng có mặt ở guild thuộc nhiều shard sẽ có cooldown lệnh, cooldown chat AI, cooldown nhận XP và thông báo blacklist qua DM riêng trên từng shard. Đặt `REDIS_URL` (và `REDIS_KEY_PREFIX` nếu muốn) để các shard dùng chung. Không đặt, hoặc khi Redis lỗi/chưa kết nối, bot tự dùng bộ nhớ của từng shard như trước và vẫn chạy bình thường. Các cache `TtlCache` (memory, blacklist, prefix, guild settings...) vẫn là cache trong bộ nhớ.
 
 Integration test cho các repository chạy trên PostgreSQL thật, tự bỏ qua khi không có biến môi trường (xem đầu file `tests/database.integration.test.js`).
 

@@ -12,7 +12,6 @@ function stubModule(relativePath, exportsValue) {
 }
 
 const constants = require('../src/config/constants');
-const CooldownService = require('../src/services/user/CooldownService');
 
 const mockQuotaRows = new Map();
 const mockRoles = new Map();
@@ -169,7 +168,6 @@ test('handleChatRequest blocks rapid spam via cooldown and allows privileged rol
   await handleChatRequest(makeMessage('admin-1'), 'admin 1', { typingController });
   await handleChatRequest(makeMessage('admin-1'), 'admin 2', { typingController });
   assert.equal(chatCalls, 3);
-  CooldownService.cleanup();
 });
 
 test('vi.json and en.json share identical locale keys including chat_cooldown_wait', () => {

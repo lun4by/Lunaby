@@ -1,49 +1,33 @@
-const logger = require('../../utils/core/logger');
+const CooldownStore = require('../system/CooldownStore');
 
 const DEFAULT_COOLDOWN = 5;
-const CLEANUP_INTERVAL = 5 * 60 * 1000;
 
-const cooldowns = new Map();
+function cooldownKey(userId, commandName) {
+  return `cd:${userId}:${commandName}`;
+}
 
-function check(userId, commandName, cooldownSeconds = DEFAULT_COOLDOWN) {
-    const key = `${userId}-${commandName}`;
-    const expiresAt = cooldowns.get(key);
-
-    if (expiresAt && Date.now() < expiresAt) {
-        const remaining = Math.ceil((expiresAt - Date.now()) / 1000);
-        const expiresAtUnix = Math.ceil(expiresAt / 1000);
-        return { onCooldown: true, remaining, expiresAtUnix };
-    }
-
+/** Trạng thái cooldown của `userId` cho `commandName`; đồng bộ giữa các shard khi có Redis. */
+async function check(userId, commandName) {
+  const remainingMs = await CooldownStore.ttl(cooldownKey(userId, commandName));
+  if (remainingMs <= 0) {
     return { onCooldown: false, remaining: 0 };
+  }
+
+  return {
+    onCooldown: true,
+    remaining: Math.ceil(remainingMs / 1000),
+    expiresAtUnix: Math.ceil((Date.now() + remainingMs) / 1000),
+  };
 }
 
+/** Bắt đầu cooldown; Promise trả về không bao giờ reject. */
 function set(userId, commandName, cooldownSeconds = DEFAULT_COOLDOWN) {
-    if (cooldownSeconds <= 0) return;
-    const key = `${userId}-${commandName}`;
-    cooldowns.set(key, Date.now() + cooldownSeconds * 1000);
+  if (cooldownSeconds <= 0) return Promise.resolve();
+  return CooldownStore.set(cooldownKey(userId, commandName), cooldownSeconds * 1000);
 }
-
-function cleanup() {
-    const now = Date.now();
-    let cleaned = 0;
-    for (const [key, expiresAt] of cooldowns) {
-        if (now >= expiresAt) {
-            cooldowns.delete(key);
-            cleaned++;
-        }
-    }
-    if (cleaned > 0) {
-        logger.debug('cooldown', `Cleaned up ${cleaned} expired cooldowns`);
-    }
-}
-
-const cleanupTimer = setInterval(cleanup, CLEANUP_INTERVAL);
-cleanupTimer.unref?.();
 
 module.exports = {
-    check,
-    set,
-    cleanup,
-    DEFAULT_COOLDOWN,
+  check,
+  set,
+  DEFAULT_COOLDOWN,
 };

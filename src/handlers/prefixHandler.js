@@ -54,7 +54,7 @@ async function handlePrefixMessage(message, client) {
     const interaction = new PseudoInteraction(message, commandName, args, command);
     await command.execute(interaction);
 
-    setCommandCooldown(message.author.id, resolvedCommandName, access.cooldownSeconds);
+    await setCommandCooldown(message.author.id, resolvedCommandName, access.cooldownSeconds);
     await CommandNoticeService.appendActiveNotice(interaction);
   } catch (error) {
     logger.error('prefix', `Error executing prefix command ${resolvedCommandName}:`, error);

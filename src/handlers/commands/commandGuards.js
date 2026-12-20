@@ -103,7 +103,6 @@ async function ensureMemberPermissions({
 async function ensureCommandCooldown({
   userId,
   commandName,
-  cooldownSeconds,
   isPrivileged,
   deny,
 }) {
@@ -111,11 +110,7 @@ async function ensureCommandCooldown({
     return true;
   }
 
-  const { onCooldown, remaining, expiresAtUnix } = CooldownService.check(
-    userId,
-    commandName,
-    cooldownSeconds,
-  );
+  const { onCooldown, remaining, expiresAtUnix } = await CooldownService.check(userId, commandName);
 
   if (!onCooldown) {
     return true;
@@ -126,7 +121,7 @@ async function ensureCommandCooldown({
 }
 
 function setCommandCooldown(userId, commandName, cooldownSeconds) {
-  CooldownService.set(userId, commandName, cooldownSeconds);
+  return CooldownService.set(userId, commandName, cooldownSeconds);
 }
 
 function getCommandCooldownSeconds(command) {
@@ -177,7 +172,6 @@ async function checkCommandAccess({ target, command, commandName, user, member, 
   if (!(await ensureCommandCooldown({
     userId: user.id,
     commandName,
-    cooldownSeconds,
     isPrivileged,
     deny: (info) => deny('system.cooldown_wait', info),
   }))) {
