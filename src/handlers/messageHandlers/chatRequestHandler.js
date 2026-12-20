@@ -12,12 +12,8 @@ const { CHAT_COOLDOWN_SECONDS } = require('../../config/constants');
 const CHAT_COOLDOWN_KEY = 'ai_chat';
 
 function resolveDisplayName(message) {
-  const userId = message?.author?.id;
   return (
-    message?.member?.displayName
-    || (userId ? message?.guild?.members?.cache?.get(userId)?.displayName : null)
-    || message?.author?.displayName
-    || message?.author?.globalName
+    message?.author?.globalName
     || message?.author?.username
     || ''
   );

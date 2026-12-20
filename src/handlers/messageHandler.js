@@ -55,7 +55,7 @@ function normalizeMentions(content, message, client) {
       if (userId === client.user.id) return '';
       const user = message.mentions.users.get(userId);
       if (!user) return raw;
-      return message.guild?.members.cache.get(userId)?.displayName || user.displayName || user.username;
+      return user.globalName || user.username;
     })
     .trim();
 }

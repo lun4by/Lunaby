@@ -140,29 +140,28 @@ test('ChatService.buildMessages includes displayName in the system prompt', asyn
   assert.deepEqual(messages.slice(1), [{ role: 'user', content: 'Hôm nay sao rồi?' }]);
 });
 
-test('resolveDisplayName follows Discord member/author precedence and handleChatRequest forwards it', async () => {
+test('resolveDisplayName uses base Discord name (globalName -> username) and ignores server nicknames', async () => {
   assert.equal(
     resolveDisplayName({
       member: { displayName: 'Server Nick' },
-      author: { id: 'u1', displayName: 'Global Display', username: 'user1' },
+      guild: { members: { cache: new Map([['u1', { displayName: 'Cached Nick' }]]) } },
+      author: { id: 'u1', globalName: 'Global Name', displayName: 'Global Name', username: 'user1' },
     }),
-    'Server Nick'
+    'Global Name'
   );
   assert.equal(
     resolveDisplayName({
+      member: { displayName: 'Server Nick' },
       guild: { members: { cache: new Map([['u1', { displayName: 'Cached Nick' }]]) } },
-      author: { id: 'u1', displayName: 'Global Display', username: 'user1' },
+      author: { id: 'u1', globalName: null, username: 'user1' },
     }),
-    'Cached Nick'
-  );
-  assert.equal(
-    resolveDisplayName({ author: { id: 'u1', globalName: 'Global Name', username: 'user1' } }),
-    'Global Name'
+    'user1'
   );
   assert.equal(
     resolveDisplayName({ author: { id: 'u1', username: 'user1' } }),
     'user1'
   );
+  assert.equal(resolveDisplayName({}), '');
 
   const originalBuildMessages = ChatService.buildMessages;
   const originalSaveExchange = ChatService.saveExchange;
@@ -176,8 +175,8 @@ test('resolveDisplayName follows Discord member/author precedence and handleChat
   try {
     await handleChatRequest(
       {
-        author: { id: 'u1', displayName: 'Global Display', username: 'user1' },
-        member: { displayName: 'trưởng phòng truyền thông bẩn' },
+        author: { id: 'u1', globalName: 's4ory', username: 's4ory01' },
+        member: { displayName: 'sảo ry béo' },
         channel: {},
         t: () => 'Vietnamese',
       },
@@ -189,6 +188,6 @@ test('resolveDisplayName follows Discord member/author precedence and handleChat
   }
 
   assert.equal(capturedBuildArgs.userId, 'u1');
-  assert.equal(capturedBuildArgs.displayName, 'trưởng phòng truyền thông bẩn');
+  assert.equal(capturedBuildArgs.displayName, 's4ory');
   assert.equal(capturedBuildArgs.content, '<:GOOD_DAY:123>');
 });
